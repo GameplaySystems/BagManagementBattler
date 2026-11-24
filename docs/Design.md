@@ -44,6 +44,14 @@ If a feature does not make that sentence clearer or more interesting, it is out.
 
 **Result** — shows the outcome and why (see 1.10), then returns to Preparation or Run End.
 
+### 1.3a Portrait layout
+
+Top to bottom: battlefield → bag → preparation UI (shop row, reroll, expansion offer, Battle button) → container.
+- **Preparation:** the camera sits lower and closer, framing the bag, the preparation UI and the container.
+- **Battle:** the camera moves up until its bottom edge sits slightly below the bag, so the field and the bag (with its fills) are visible, and the preparation UI and container leave the screen with the camera move.
+- The preparation UI and the container live in a world-space Canvas under the bag, so they move with the world. The battle HUD (base health, wave, gold) is screen-space.
+- Buying is click-to-buy: the item goes to the end of the container. Dragging straight from the shop into the bag is a possible M4 addition, not M2.
+
 ### 1.4 The bag
 
 - Grid max size **7 columns × 6 rows** (rectangular, tunable in `BagGridDefinition`). Starting unlocked area **5 × 4** (20 cells, the current `DefaultBagGrid`), bottom-left anchored.
@@ -263,12 +271,11 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 | `UnitVisualLayout` | static | visual sizing helper | done |
 | `BagProductionController` | MB | session lifecycle, ticking, forwards requests | done |
 | `UnitSpawner` | MB | pool, acquire/init/release, track active, recycle all; one instance per team (serialized `team`; `Spawn(CombatUnitLoadout)` rejects other teams) | done (M1-1, M1-3) |
-| `TestEnemySpawner` | MB | debug fixture: spawns `enemyCount` copies of one enemy loadout, `spawnInterval` apart, spread across the band, through the enemy `UnitSpawner` | delete when `WaveRunner` lands |
 | `Health` | C# | current/max, damage, `Depleted` event | done (M1-2) |
 | `UnitStateMachine`, `IUnitState` + states | C# | Walk, Waiting, Attack, Death; each state owns its behavior and transitions | done (M1-2b) |
 | `PlayerBase` | MB | friendly `ICombatTarget` with base `Health` and depletion event; no loss flow until M2 | done (M1-3) |
-| `WaveDefinition`, `WaveSpawnEntry` | SO / data | start time, enemy unit def, weapon def, count, interval, boss flag | planned |
-| `WaveRunner` | MB | runs one wave schedule through the enemy `UnitSpawner`, reports schedule complete | planned |
+| `WaveDefinition`, `WaveSpawnEntry` | SO / data | start time, enemy unit def, weapon def, count, interval, boss flag (no behavior until M2-7); `Validate()` | done (M2-1) |
+| `WaveRunner` | MB | runs one wave schedule through the enemy `UnitSpawner`, reports schedule complete, resolves the battle outcome once (`BattleEnded`: loss checked first, win = schedule complete and no active enemy) | done (M2-1) |
 
 **Flow** (`Scripts/Flow/`)
 
@@ -276,7 +283,7 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 |---|---|---|---|
 | `RunDefinition` | SO | ordered waves, lives, starting gold, starting items | planned |
 | `RunState` | C# | wave index, lives, best wave; events | planned |
-| `GameFlowController` | MB | phase machine (Menu, Preparation, ToBattle, Battle, Result, RunEnd); ordered battle start/end; outcome resolved once | planned |
+| `GameFlowController` | MB | phase machine (Menu, Preparation, ToBattle, Battle, Result, RunEnd); ordered battle start/end; reacts to `WaveRunner.BattleEnded` | planned |
 | `BattleStats` | C# | per-battle counters for the result screen | planned |
 | `CameraDirector` | MB | DOTween position + ortho size for prep/battle | planned |
 | `GameSceneBootstrap` | MB | builds plain C# owners, wires references | planned |

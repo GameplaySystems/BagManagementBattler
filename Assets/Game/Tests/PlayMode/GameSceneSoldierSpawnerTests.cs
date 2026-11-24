@@ -32,7 +32,7 @@ namespace BagManagementBattler.Tests
 
             GameObject tent = GameObject.Find("Friendly blue base tent sprite-1");
             GameObject spawnerObject = GameObject.Find("Friendly Soldier Spawner");
-            GameObject enemySpawnerObject = GameObject.Find("Test Enemy Spawner");
+            GameObject enemySpawnerObject = GameObject.Find("Enemy Wave");
             Assert.That(tent, Is.Not.Null);
             Assert.That(spawnerObject, Is.Not.Null);
             Assert.That(enemySpawnerObject, Is.Not.Null);
@@ -48,15 +48,17 @@ namespace BagManagementBattler.Tests
                 spawnerObject.GetComponent<BagProductionController>();
             Assert.That(spawner, Is.Not.Null);
             Assert.That(controller, Is.Not.Null);
-            TestEnemySpawner enemySpawner =
-                enemySpawnerObject.GetComponent<TestEnemySpawner>();
-            Assert.That(enemySpawner, Is.Not.Null);
-            Assert.That(enemySpawner.SpawnedUnit, Is.Not.Null);
-            Assert.That(enemySpawner.SpawnedUnit.Team, Is.EqualTo(CombatTeam.Enemy));
+            WaveRunner waveRunner = enemySpawnerObject.GetComponent<WaveRunner>();
+            Assert.That(waveRunner, Is.Not.Null);
+            Assert.That(waveRunner.IsRunning, Is.True);
+            Assert.That(waveRunner.CurrentWave.name, Is.EqualTo("PlaceholderWave"));
             UnitSpawner enemyUnitSpawner = enemySpawnerObject.GetComponent<UnitSpawner>();
             Assert.That(enemyUnitSpawner, Is.Not.Null);
             Assert.That(enemyUnitSpawner.Team, Is.EqualTo(CombatTeam.Enemy));
-            Assert.That(enemyUnitSpawner.ActiveUnits, Does.Contain(enemySpawner.SpawnedUnit));
+            Assert.That(waveRunner.SpawnedCount, Is.EqualTo(1));
+            Assert.That(enemyUnitSpawner.ActiveCount, Is.EqualTo(1));
+            CombatUnit enemyUnit = new List<CombatUnit>(enemyUnitSpawner.ActiveUnits)[0];
+            Assert.That(enemyUnit.Team, Is.EqualTo(CombatTeam.Enemy));
             Assert.That(spawner.Team, Is.EqualTo(CombatTeam.Friendly));
             Assert.That(spawner.IsInitialized, Is.True);
             Assert.That(controller.IsProducing, Is.True);
@@ -86,7 +88,6 @@ namespace BagManagementBattler.Tests
                     .GetComponent<SpriteRenderer>().sortingLayerName,
                 Is.EqualTo("Background"));
 
-            CombatUnit enemyUnit = enemySpawner.SpawnedUnit;
             UnityEngine.Rendering.SortingGroup enemyGroup =
                 enemyUnit.GetComponent<UnityEngine.Rendering.SortingGroup>();
             Assert.That(enemyGroup, Is.Not.Null);
@@ -121,8 +122,8 @@ namespace BagManagementBattler.Tests
 
             Assert.That(rifleUnit, Is.Not.Null);
             AssertProducedLoadout(rifleUnit, soldierDefinition);
-            // GameScene's debug enemy fixture spawns a stream (8 at 1.5 s), not a single enemy.
-            Assert.That(enemySpawner.SpawnedCount, Is.InRange(2, 8));
+            // The placeholder wave spawns a stream (4 at 1.5 s, then 4 more after a gap), not a single enemy.
+            Assert.That(waveRunner.SpawnedCount, Is.InRange(2, 8));
             Assert.That(rifleUnit.WeaponDefinition, Is.Not.SameAs(crowbarDefinition));
             List<CombatUnit> producedUnits =
                 new List<CombatUnit>(spawner.ActiveUnits);

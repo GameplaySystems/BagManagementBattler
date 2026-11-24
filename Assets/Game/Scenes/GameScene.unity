@@ -636,7 +636,7 @@ GameObject:
   - component: {fileID: 2100000002}
   - component: {fileID: 2100000005}
   m_Layer: 0
-  m_Name: Test Enemy Spawner
+  m_Name: Enemy Wave
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -667,15 +667,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 2100000000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 395a1da83f554635a1bc16cce24fc155, type: 3}
+  m_Script: {fileID: 11500000, guid: 3ea05184b90a404c9d1aa40a0ffa61d8, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Combat.TestEnemySpawner
+  m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Combat.WaveRunner
   enemySpawner: {fileID: 2100000005}
-  enemyDefinition: {fileID: 11400000, guid: b42c8d520d624df098cf34aee4afe201, type: 2}
-  weaponDefinition: {fileID: 11400000, guid: 081abce14ab34faca2a85685f432479e, type: 2}
-  spawnOnStart: 1
-  enemyCount: 8
-  spawnInterval: 1.5
+  playerBase: {fileID: 521983375}
+  wave: {fileID: 11400000, guid: 3d05311d95284e9081118b30185622b4, type: 2}
+  beginOnStart: 1
 --- !u!114 &2100000005
 MonoBehaviour:
   m_ObjectHideFlags: 0
