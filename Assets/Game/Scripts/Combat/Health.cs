@@ -45,6 +45,13 @@ namespace BagManagementBattler.Combat
             Depleted?.Invoke();
         }
 
+        /// <summary>Back to full health; <see cref="Depleted"/> can fire again.</summary>
+        public void Restore()
+        {
+            Current = Max;
+            depletedRaised = false;
+        }
+
         private static bool IsFinite(float value)
         {
             return !float.IsNaN(value) && !float.IsInfinity(value);

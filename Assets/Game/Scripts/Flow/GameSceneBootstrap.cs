@@ -1,17 +1,19 @@
+using BagManagementBattler.Bag;
 using BagManagementBattler.Combat;
+using BagManagementBattler.Presentation;
 using UnityEngine;
 
-namespace BagManagementBattler.Bag
+namespace BagManagementBattler.Flow
 {
-    public sealed class BagInteractionBootstrap : MonoBehaviour
+    /// <summary>The scene's composition root: builds the plain C# owners, views and flow, and wires them.</summary>
+    public sealed class GameSceneBootstrap : MonoBehaviour
     {
         public BagManager Manager { get; private set; }
+        public GameFlowController Flow { get; private set; }
 
         [Header("Runtime Definitions")]
         [SerializeField] private BagGridDefinition gridDefinition;
-        [SerializeField] private BagItemDefinition blueSoldier;
-        [SerializeField] private BagItemDefinition rifle;
-        [SerializeField] private BagItemDefinition crowbar;
+        [SerializeField] private RunDefinition runDefinition;
 
         [Header("Bag Presentation")]
         [SerializeField] private Sprite gridCellSprite;
@@ -21,8 +23,12 @@ namespace BagManagementBattler.Bag
         [SerializeField] private Vector2 bagWorldOrigin = new Vector2(-1.625f, -3.55f);
         [SerializeField] private float cellSize = 0.65f;
 
-        [Header("Production")]
+        [Header("Battle")]
         [SerializeField] private BagProductionController productionController;
+        [SerializeField] private UnitSpawner friendlySpawner;
+        [SerializeField] private UnitSpawner enemySpawner;
+        [SerializeField] private WaveRunner waveRunner;
+        [SerializeField] private PlayerBase playerBase;
 
         private void Awake()
         {
@@ -37,32 +43,18 @@ namespace BagManagementBattler.Bag
             BagManager manager = new BagManager(grid, container);
             Manager = manager;
 
-            BagItemInstance soldierInstance = new BagItemInstance(blueSoldier);
-            if (!grid.TryPlace(soldierInstance, new Vector2Int(2, 1), out PlacementFailureReason failure))
-            {
-                throw new UnityException($"Could not place the initial soldier: {failure}.");
-            }
-
-            BagItemInstance crowbarInstance = new BagItemInstance(crowbar);
-            if (!grid.TryPlace(crowbarInstance, Vector2Int.zero, out failure))
-            {
-                throw new UnityException($"Could not place the initial crowbar: {failure}.");
-            }
-
-            BagItemInstance productionRifle = new BagItemInstance(rifle);
-            if (!grid.TryPlace(productionRifle, new Vector2Int(0, 1), out failure))
-            {
-                throw new UnityException($"Could not place the initial production rifle: {failure}.");
-            }
-
-            BagItemInstance productionCrowbar = new BagItemInstance(crowbar);
-            if (!grid.TryPlace(productionCrowbar, new Vector2Int(3, 1), out failure))
-            {
-                throw new UnityException($"Could not place the initial production crowbar: {failure}.");
-            }
-
-            container.AddBottom(new BagItemInstance(rifle));
-            container.AddBottom(new BagItemInstance(crowbar));
+            productionController.Initialize(grid);
+            waveRunner.Initialize(enemySpawner);
+            // The flow fills the bag with the run's starting items, so it is built before the views draw it.
+            Flow = gameObject.AddComponent<GameFlowController>();
+            Flow.Initialize(
+                manager,
+                productionController,
+                waveRunner,
+                friendlySpawner,
+                enemySpawner,
+                playerBase,
+                runDefinition);
 
             GameObject bagObject = new GameObject("Bag Board");
             bagObject.transform.SetParent(transform, false);
@@ -76,7 +68,6 @@ namespace BagManagementBattler.Bag
                 itemBackground1x2,
                 itemBackground2x1);
 
-            productionController.Initialize(grid);
             BagProductionProgressView progressView =
                 bagObject.AddComponent<BagProductionProgressView>();
             progressView.Initialize(productionController, bagView);
@@ -92,24 +83,32 @@ namespace BagManagementBattler.Bag
 
             BagDragController dragController = gameObject.AddComponent<BagDragController>();
             dragController.Initialize(manager, bagView, containerView, Camera.main);
+            // A battle start can cancel a drag and a new run refills the bag: redraw on every phase change.
+            Flow.PhaseChanged += dragController.RefreshViews;
+
+            GameObject flowViewObject = new GameObject("Game Flow View");
+            flowViewObject.transform.SetParent(transform, false);
+            flowViewObject.AddComponent<GameFlowView>().Initialize(Flow);
         }
 
         private bool ValidateReferences()
         {
             bool valid = gridDefinition != null &&
-                         blueSoldier != null &&
-                         rifle != null &&
-                         crowbar != null &&
+                         runDefinition != null &&
                          gridCellSprite != null &&
                          itemBackground1x1 != null &&
                          itemBackground1x2 != null &&
                          itemBackground2x1 != null &&
                          productionController != null &&
+                         friendlySpawner != null &&
+                         enemySpawner != null &&
+                         waveRunner != null &&
+                         playerBase != null &&
                          Camera.main != null;
 
             if (!valid)
             {
-                Debug.LogError("Bag interaction bootstrap is missing one or more required references.", this);
+                Debug.LogError("Game scene bootstrap is missing one or more required references.", this);
             }
 
             return valid;

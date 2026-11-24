@@ -17,6 +17,49 @@ namespace BagManagementBattler.Bag
         public ItemContainer Container { get; }
         public BagItemInstance DraggedItem => activeDrag?.Item;
         public bool IsDragging => activeDrag != null;
+        public bool IsLocked { get; private set; }
+
+        /// <summary>Blocks new drags; a drag in progress is cancelled and its item restored.</summary>
+        public void Lock()
+        {
+            if (IsDragging)
+            {
+                RestoreSource();
+            }
+
+            IsLocked = true;
+        }
+
+        public void Unlock()
+        {
+            IsLocked = false;
+        }
+
+        /// <summary>Empties the bag and the container (new run). Rejected while dragging.</summary>
+        public void Clear()
+        {
+            if (IsDragging)
+            {
+                throw new InvalidOperationException("Cannot clear the bag during a drag.");
+            }
+
+            for (int x = 0; x < Grid.Width; x++)
+            {
+                for (int y = 0; y < Grid.Height; y++)
+                {
+                    BagItemInstance occupant = Grid.GetOccupant(new Vector2Int(x, y));
+                    if (occupant != null)
+                    {
+                        Grid.TryRemove(occupant);
+                    }
+                }
+            }
+
+            while (Container.Count > 0)
+            {
+                Container.TryRemove(Container.Items[0], out _);
+            }
+        }
 
         public bool BeginDrag(BagItemInstance item)
         {
@@ -25,7 +68,7 @@ namespace BagManagementBattler.Bag
                 throw new ArgumentNullException(nameof(item));
             }
 
-            if (IsDragging)
+            if (IsDragging || IsLocked)
             {
                 return false;
             }

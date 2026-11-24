@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using BagManagementBattler.Bag;
 using BagManagementBattler.Combat;
+using BagManagementBattler.Flow;
 using BagManagementBattler.Presentation;
 using NUnit.Framework;
 using UnityEngine;
@@ -28,6 +29,11 @@ namespace BagManagementBattler.Tests
         public IEnumerator GameScene_ProducesConfiguredWeaponsFromAdjacentItems()
         {
             yield return SceneManager.LoadSceneAsync("GameScene", LoadSceneMode.Single);
+            yield return null;
+            // Production and the wave start only with the battle (M2-2).
+            Object.FindFirstObjectByType<GameSceneBootstrap>().Flow.RequestBattle();
+            // Two frames: the first production tick, then the LateUpdate that draws its fill.
+            yield return null;
             yield return null;
 
             GameObject tent = GameObject.Find("Friendly blue base tent sprite-1");
@@ -221,8 +227,8 @@ namespace BagManagementBattler.Tests
 
         private static BagItemDefinition FindSoldierDefinition()
         {
-            BagInteractionBootstrap bootstrap =
-                Object.FindFirstObjectByType<BagInteractionBootstrap>();
+            GameSceneBootstrap bootstrap =
+                Object.FindFirstObjectByType<GameSceneBootstrap>();
             Assert.That(bootstrap, Is.Not.Null);
             return bootstrap.Manager.Grid.GetOccupant(new Vector2Int(2, 1)).Definition;
         }

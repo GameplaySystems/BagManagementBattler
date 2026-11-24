@@ -9,31 +9,12 @@ namespace BagManagementBattler.Combat
     public sealed class BagProductionController : MonoBehaviour
     {
         [SerializeField, FormerlySerializedAs("soldierSpawner")] private UnitSpawner unitSpawner;
-        [SerializeField, Tooltip("Temporary Task 2C fixture. GameFlow will begin production later.")]
-        private bool autoBeginForDebug = true;
 
         private BagGrid grid;
         private BagProductionSession session;
 
         public bool IsProducing => session != null;
         public int ActiveWeaponCount => session?.ActiveWeaponCount ?? 0;
-
-        private void Start()
-        {
-            if (!autoBeginForDebug)
-            {
-                return;
-            }
-
-            if (grid == null || unitSpawner == null)
-            {
-                Debug.LogError("Production auto-begin is missing its bag grid or soldier spawner.", this);
-                enabled = false;
-                return;
-            }
-
-            BeginProduction();
-        }
 
         private void Update()
         {

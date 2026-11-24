@@ -40,7 +40,7 @@ namespace BagManagementBattler.Tests
         [Test]
         public void Schedule_SpawnsEachEntryAtItsTimes()
         {
-            WaveRunner runner = CreateRunner(out UnitSpawner spawner, out _);
+            WaveRunner runner = CreateRunner(out UnitSpawner spawner);
             int completedEvents = 0;
             runner.ScheduleCompleted += () => completedEvents++;
 
@@ -58,7 +58,7 @@ namespace BagManagementBattler.Tests
 
             Assert.That(runner.IsScheduleComplete, Is.True);
             Assert.That(completedEvents, Is.EqualTo(1));
-            Assert.That(runner.Outcome, Is.EqualTo(BattleOutcome.None), "enemies are still alive");
+            Assert.That(runner.IsCleared, Is.False, "enemies are still alive");
             runner.Tick(10f);
             Assert.That(spawner.ActiveCount, Is.EqualTo(5), "nothing spawns past the schedule");
             Assert.That(completedEvents, Is.EqualTo(1));
@@ -67,7 +67,7 @@ namespace BagManagementBattler.Tests
         [Test]
         public void Schedule_CatchesUpOnALongFrame()
         {
-            WaveRunner runner = CreateRunner(out UnitSpawner spawner, out _);
+            WaveRunner runner = CreateRunner(out UnitSpawner spawner);
             runner.Begin(Wave(Entry(4, 0.25f, 0f)));
 
             runner.Tick(1f);
@@ -77,94 +77,85 @@ namespace BagManagementBattler.Tests
         }
 
         [Test]
-        public void Win_OnlyAfterTheLastScheduledEnemyIsGone()
+        public void Cleared_OnlyAfterTheLastScheduledEnemyIsGone()
         {
-            WaveRunner runner = CreateRunner(out UnitSpawner spawner, out _);
-            var outcomes = new List<BattleOutcome>();
-            runner.BattleEnded += outcomes.Add;
+            WaveRunner runner = CreateRunner(out UnitSpawner spawner);
+            int clearedEvents = 0;
+            runner.WaveCleared += () => clearedEvents++;
             runner.Begin(Wave(Entry(3, 0f, 0f)));
             List<CombatUnit> units = new List<CombatUnit>(spawner.ActiveUnits);
 
             spawner.Release(units[0]);
             spawner.Release(units[1]);
             runner.Tick(1f);
-            Assert.That(runner.Outcome, Is.EqualTo(BattleOutcome.None));
+            Assert.That(runner.IsCleared, Is.False);
 
             spawner.Release(units[2]);
             runner.Tick(0.1f);
-            Assert.That(runner.Outcome, Is.EqualTo(BattleOutcome.Won));
+            runner.Tick(0.1f);
+            Assert.That(runner.IsCleared, Is.True);
             Assert.That(runner.IsRunning, Is.False);
-            Assert.That(outcomes, Is.EqualTo(new[] { BattleOutcome.Won }));
+            Assert.That(clearedEvents, Is.EqualTo(1));
         }
 
         [Test]
-        public void QuietGapBetweenEntries_DoesNotWinEarly()
+        public void QuietGapBetweenEntries_DoesNotClearEarly()
         {
-            WaveRunner runner = CreateRunner(out UnitSpawner spawner, out _);
+            WaveRunner runner = CreateRunner(out UnitSpawner spawner);
             runner.Begin(Wave(Entry(1, 1f, 0f), Entry(1, 1f, 10f)));
             spawner.RecycleAll();
 
             runner.Tick(5f);
             Assert.That(spawner.ActiveCount, Is.Zero);
-            Assert.That(runner.Outcome, Is.EqualTo(BattleOutcome.None), "the second entry has not spawned");
+            Assert.That(runner.IsCleared, Is.False, "the second entry has not spawned");
 
             runner.Tick(5f);
             Assert.That(spawner.ActiveCount, Is.EqualTo(1));
-            Assert.That(runner.Outcome, Is.EqualTo(BattleOutcome.None));
+            Assert.That(runner.IsCleared, Is.False);
 
             spawner.RecycleAll();
             runner.Tick(0.1f);
-            Assert.That(runner.Outcome, Is.EqualTo(BattleOutcome.Won));
+            Assert.That(runner.IsCleared, Is.True);
         }
 
         [Test]
-        public void Loss_WhenBaseIsDepleted_AndSpawningStops()
+        public void Stop_HaltsSpawningWithoutClearing_AndAllowsANewBegin()
         {
-            WaveRunner runner = CreateRunner(out UnitSpawner spawner, out Health baseHealth);
-            var outcomes = new List<BattleOutcome>();
-            runner.BattleEnded += outcomes.Add;
-            runner.Begin(Wave(Entry(5, 1f, 0f)));
+            WaveRunner runner = CreateRunner(out UnitSpawner spawner);
+            int clearedEvents = 0;
+            runner.WaveCleared += () => clearedEvents++;
+            WaveDefinition wave = Wave(Entry(5, 1f, 0f));
+            runner.Begin(wave);
 
-            baseHealth.TakeDamage(baseHealth.Max);
-            runner.Tick(3f);
-
-            Assert.That(runner.Outcome, Is.EqualTo(BattleOutcome.Lost));
-            Assert.That(spawner.ActiveCount, Is.EqualTo(1), "no enemy spawns after the base falls");
+            runner.Stop();
             runner.Tick(10f);
-            Assert.That(spawner.ActiveCount, Is.EqualTo(1));
-            Assert.That(outcomes, Is.EqualTo(new[] { BattleOutcome.Lost }));
-        }
 
-        [Test]
-        public void WinAndLossInTheSameFrame_ResolveOnceAsLoss()
-        {
-            WaveRunner runner = CreateRunner(out UnitSpawner spawner, out Health baseHealth);
-            var outcomes = new List<BattleOutcome>();
-            runner.BattleEnded += outcomes.Add;
-            runner.Begin(Wave(Entry(1, 0f, 0f)));
-
+            Assert.That(spawner.ActiveCount, Is.EqualTo(1), "nothing spawns after Stop");
+            Assert.That(runner.IsRunning, Is.False);
+            Assert.That(runner.IsCleared, Is.False);
             spawner.RecycleAll();
-            baseHealth.TakeDamage(baseHealth.Max);
-            runner.Tick(0.1f);
-            runner.Tick(0.1f);
+            runner.Tick(1f);
+            Assert.That(clearedEvents, Is.Zero);
 
-            Assert.That(outcomes, Is.EqualTo(new[] { BattleOutcome.Lost }));
+            runner.Begin(wave);
+            Assert.That(runner.IsRunning, Is.True);
+            Assert.That(runner.SpawnedCount, Is.EqualTo(1), "a retry starts the schedule over");
         }
 
         [Test]
         public void BeginAndInitialize_RejectInvalidUse()
         {
-            WaveRunner runner = CreateRunner(out _, out _);
+            WaveRunner runner = CreateRunner(out _);
             WaveDefinition wave = Wave(Entry(2, 1f, 0f));
             runner.Begin(wave);
             Assert.Throws<InvalidOperationException>(() => runner.Begin(wave), "already running");
             Assert.Throws<InvalidOperationException>(
-                () => runner.Initialize(CreateSpawner(CombatTeam.Enemy), new Health(1f)));
+                () => runner.Initialize(CreateSpawner(CombatTeam.Enemy)));
 
             WaveRunner fresh = Track(new GameObject("Fresh Runner")).AddComponent<WaveRunner>();
             Assert.Throws<InvalidOperationException>(() => fresh.Begin(wave), "not initialized");
             Assert.Throws<ArgumentException>(
-                () => fresh.Initialize(CreateSpawner(CombatTeam.Friendly), new Health(1f)));
+                () => fresh.Initialize(CreateSpawner(CombatTeam.Friendly)));
         }
 
         [Test]
@@ -221,12 +212,11 @@ namespace BagManagementBattler.Tests
             return Track(WaveDefinition.CreateTransient(entries));
         }
 
-        private WaveRunner CreateRunner(out UnitSpawner spawner, out Health baseHealth)
+        private WaveRunner CreateRunner(out UnitSpawner spawner)
         {
             spawner = CreateSpawner(CombatTeam.Enemy);
-            baseHealth = new Health(100f);
             WaveRunner runner = Track(new GameObject("Wave Runner")).AddComponent<WaveRunner>();
-            runner.Initialize(spawner, baseHealth);
+            runner.Initialize(spawner);
             return runner;
         }
 

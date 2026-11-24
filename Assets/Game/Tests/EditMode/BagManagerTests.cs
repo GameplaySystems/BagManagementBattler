@@ -247,6 +247,67 @@ namespace BagManagementBattler.Tests
             Assert.That(manager.Container.Count, Is.Zero);
         }
 
+        [Test]
+        public void Lock_CancelsDragInProgressAndRestoresSource()
+        {
+            BagManager manager = CreateManager();
+            BagItemInstance bagItem = CreateItem("weapon", Vector2Int.zero, Vector2Int.right);
+            Vector2Int origin = new Vector2Int(1, 2);
+            Assert.That(manager.Grid.TryPlace(bagItem, origin, out _), Is.True);
+            BagItemInstance first = CreateItem("first", Vector2Int.zero);
+            BagItemInstance second = CreateItem("second", Vector2Int.zero);
+            manager.Container.AddBottom(first);
+            manager.Container.AddBottom(second);
+            Assert.That(manager.BeginDrag(bagItem), Is.True);
+
+            manager.Lock();
+
+            Assert.That(manager.IsLocked, Is.True);
+            Assert.That(manager.IsDragging, Is.False);
+            Assert.That(bagItem.Placement, Is.EqualTo(origin));
+            Assert.That(manager.Grid.GetOccupant(origin + Vector2Int.right), Is.SameAs(bagItem));
+
+            manager.Unlock();
+            Assert.That(manager.BeginDrag(first), Is.True);
+            manager.Lock();
+            Assert.That(manager.Container.Items, Is.EqualTo(new[] { first, second }), "container index restored");
+        }
+
+        [Test]
+        public void Locked_RejectsNewDragsUntilUnlocked()
+        {
+            BagManager manager = CreateManager();
+            BagItemInstance item = CreateItem("soldier", Vector2Int.zero);
+            manager.Container.AddBottom(item);
+
+            manager.Lock();
+            Assert.That(manager.BeginDrag(item), Is.False);
+            Assert.That(manager.Container.Items, Is.EqualTo(new[] { item }));
+
+            manager.Unlock();
+            Assert.That(manager.BeginDrag(item), Is.True);
+        }
+
+        [Test]
+        public void Clear_EmptiesBagAndContainer_ButNotDuringADrag()
+        {
+            BagManager manager = CreateManager();
+            BagItemInstance placed = CreateItem("soldier", Vector2Int.zero, Vector2Int.up);
+            Assert.That(manager.Grid.TryPlace(placed, new Vector2Int(3, 1), out _), Is.True);
+            BagItemInstance loose = CreateItem("weapon", Vector2Int.zero);
+            manager.Container.AddBottom(loose);
+
+            Assert.That(manager.BeginDrag(loose), Is.True);
+            Assert.Throws<System.InvalidOperationException>(manager.Clear);
+            manager.CancelDrag();
+
+            manager.Clear();
+
+            Assert.That(placed.IsPlaced, Is.False);
+            Assert.That(manager.Grid.GetOccupant(new Vector2Int(3, 2)), Is.Null);
+            Assert.That(manager.Container.Count, Is.Zero);
+        }
+
         private BagManager CreateManager()
         {
             BagGridDefinition definition = BagGridDefinition.CreateTransient(5, 4, AllCells(5, 4));

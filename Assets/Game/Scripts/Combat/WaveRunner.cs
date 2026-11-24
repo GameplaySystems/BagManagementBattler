@@ -3,61 +3,25 @@ using UnityEngine;
 
 namespace BagManagementBattler.Combat
 {
-    public enum BattleOutcome
-    {
-        None,
-        Won,
-        Lost
-    }
-
     /// <summary>
-    /// Runs one <see cref="WaveDefinition"/> through the enemy <see cref="UnitSpawner"/> and resolves the
-    /// battle outcome exactly once: lost when the base is depleted, won when every scheduled enemy has
-    /// spawned and none is active while the base lives.
+    /// Runs one <see cref="WaveDefinition"/> through the enemy <see cref="UnitSpawner"/> and raises
+    /// <see cref="WaveCleared"/> once, when every scheduled enemy has spawned and none is active.
+    /// It knows nothing about the base; <c>BattleOutcome</c> combines the clear with base depletion.
     /// </summary>
     public sealed class WaveRunner : MonoBehaviour
     {
-        [SerializeField] private UnitSpawner enemySpawner;
-        [SerializeField] private PlayerBase playerBase;
-        [SerializeField] private WaveDefinition wave;
-        // M2-2 removes this when GameFlowController starts waves.
-        [SerializeField] private bool beginOnStart = true;
-
         private UnitSpawner spawner;
-        private Health baseHealth;
         private int[] spawnedPerEntry = Array.Empty<int>();
         private float elapsed;
 
         public event Action ScheduleCompleted;
-        public event Action<BattleOutcome> BattleEnded;
+        public event Action WaveCleared;
 
         public WaveDefinition CurrentWave { get; private set; }
-        public BattleOutcome Outcome { get; private set; }
+        public bool IsRunning { get; private set; }
+        public bool IsCleared { get; private set; }
         public int SpawnedCount { get; private set; }
-        public bool IsRunning => CurrentWave != null && Outcome == BattleOutcome.None;
         public bool IsScheduleComplete => CurrentWave != null && SpawnedCount >= CurrentWave.TotalEnemyCount;
-
-        private void Start()
-        {
-            if (spawner == null && enemySpawner != null && playerBase != null)
-            {
-                Initialize(enemySpawner, playerBase.Health);
-            }
-
-            if (!beginOnStart)
-            {
-                return;
-            }
-
-            if (spawner == null || wave == null)
-            {
-                Debug.LogError("Wave runner is missing its enemy spawner, player base or wave.", this);
-                enabled = false;
-                return;
-            }
-
-            Begin(wave);
-        }
 
         private void Update()
         {
@@ -67,7 +31,7 @@ namespace BagManagementBattler.Combat
             }
         }
 
-        public void Initialize(UnitSpawner configuredSpawner, Health configuredBaseHealth)
+        public void Initialize(UnitSpawner configuredSpawner)
         {
             if (spawner != null)
             {
@@ -85,7 +49,6 @@ namespace BagManagementBattler.Combat
             }
 
             spawner = configuredSpawner;
-            baseHealth = configuredBaseHealth ?? throw new ArgumentNullException(nameof(configuredBaseHealth));
         }
 
         public void Begin(WaveDefinition configuredWave)
@@ -110,9 +73,16 @@ namespace BagManagementBattler.Combat
             spawnedPerEntry = new int[configuredWave.Entries.Count];
             SpawnedCount = 0;
             elapsed = 0f;
-            Outcome = BattleOutcome.None;
+            IsCleared = false;
+            IsRunning = true;
             // Entries starting at time zero spawn now, not one frame late.
             Tick(0f);
+        }
+
+        /// <summary>Stops spawning without clearing (battle lost or aborted). Active enemies stay.</summary>
+        public void Stop()
+        {
+            IsRunning = false;
         }
 
         public void Tick(float deltaTime)
@@ -123,13 +93,13 @@ namespace BagManagementBattler.Combat
             }
 
             elapsed += deltaTime;
-            // A depleted base ends the battle before anything else spawns.
-            if (!baseHealth.IsDepleted)
+            SpawnDueEnemies();
+            if (IsScheduleComplete && spawner.ActiveCount == 0)
             {
-                SpawnDueEnemies();
+                IsRunning = false;
+                IsCleared = true;
+                WaveCleared?.Invoke();
             }
-
-            ResolveOutcome();
         }
 
         private void SpawnDueEnemies()
@@ -155,24 +125,6 @@ namespace BagManagementBattler.Combat
             {
                 ScheduleCompleted?.Invoke();
             }
-        }
-
-        private void ResolveOutcome()
-        {
-            // Loss is checked first, so a base depleted in the same frame as the last kill is a loss.
-            BattleOutcome outcome = baseHealth.IsDepleted
-                ? BattleOutcome.Lost
-                : IsScheduleComplete && spawner.ActiveCount == 0
-                    ? BattleOutcome.Won
-                    : BattleOutcome.None;
-            if (outcome == BattleOutcome.None)
-            {
-                return;
-            }
-
-            Outcome = outcome;
-            Debug.Log($"Wave '{CurrentWave.name}' {(outcome == BattleOutcome.Won ? "won" : "lost")}.", this);
-            BattleEnded?.Invoke(outcome);
         }
 
         /// <summary>Centre of the index-th of count equal slices of the band; null if the band is unbounded.</summary>

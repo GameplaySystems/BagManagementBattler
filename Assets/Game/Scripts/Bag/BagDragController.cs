@@ -156,7 +156,7 @@ namespace BagManagementBattler.Bag
                 manager.CancelDrag();
             }
 
-            RefreshAfterDrag();
+            RefreshViews();
         }
 
         private void OnCancelPerformed(InputAction.CallbackContext context)
@@ -170,10 +170,11 @@ namespace BagManagementBattler.Bag
         private void CancelAndRefresh()
         {
             manager.CancelDrag();
-            RefreshAfterDrag();
+            RefreshViews();
         }
 
-        private void RefreshAfterDrag()
+        /// <summary>Redraws bag and container and hides the ghost (after a drag, or a lock or new run changed them).</summary>
+        public void RefreshViews()
         {
             bagView.ClearPlacementPreview();
             bagView.RefreshItems();

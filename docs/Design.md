@@ -227,7 +227,7 @@ Every external asset gets a row in `docs/Credits.md` (name, author, license, URL
 ```
 Definitions (ScriptableObjects)
         ▲
-Rules (plain C#): BagGrid, BagManager, ItemContainer, BagProductionSession,
+Rules (plain C#): BagGrid, BagManager, ItemContainer, BagProductionSession, BattleOutcome,
                   Health, Wallet, Shop, RunState, BattleStats
         ▲
 Controllers (MonoBehaviours): BagProductionController, UnitSpawner, WaveRunner,
@@ -252,13 +252,13 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 | `BagItemDefinition` | SO | type id, level, next level, role, footprint, visuals, weapon stats, hand pose | done (damage/cooldown/range/melee flag/price: next) |
 | `BagItemInstance` | C# | instance id, current definition, location | done |
 | `ItemContainer` | C# | ordered loose items, insert-at-index rollback | done |
-| `BagManager` | C# | drag transactions, merge, replace, rollback, lock | done |
+| `BagManager` | C# | drag transactions, merge, replace, rollback; `Lock` (cancels and restores a drag in progress) / `Unlock`; `Clear` for a new run | done (lock, clear: M2-2) |
 | `BagDragController` | MB | pointer/touch → drag requests | done |
 | `BagBoardView`, `ItemContainerView`, `ContainerSlotView` | MB | rendering, ghost, fills | done |
 | `BagProductionSession` | C# | adjacency resolve, timers, emits requests | done |
 | `ProductionRequest`, `WeaponProductionProgress` | value | request snapshot / read-only progress | done |
 | `BagProductionProgressView` | MB | fill display | done |
-| `BagInteractionBootstrap` | MB | current composition root | done → becomes `GameSceneBootstrap` |
+| `BagInteractionBootstrap` | MB | moved to `Flow/GameSceneBootstrap` (same script GUID) | replaced (M2-2) |
 
 **Combat** (`Scripts/Combat/`)
 
@@ -271,22 +271,23 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 | `UnitVisualLayout` | static | visual sizing helper | done |
 | `BagProductionController` | MB | session lifecycle, ticking, forwards requests | done |
 | `UnitSpawner` | MB | pool, acquire/init/release, track active, recycle all; one instance per team (serialized `team`; `Spawn(CombatUnitLoadout)` rejects other teams) | done (M1-1, M1-3) |
-| `Health` | C# | current/max, damage, `Depleted` event | done (M1-2) |
+| `Health` | C# | current/max, damage, `Depleted` event, `Restore` (full again; `Depleted` can fire again) | done (M1-2, restore: M2-2) |
 | `UnitStateMachine`, `IUnitState` + states | C# | Walk, Waiting, Attack, Death; each state owns its behavior and transitions | done (M1-2b) |
-| `PlayerBase` | MB | friendly `ICombatTarget` with base `Health` and depletion event; no loss flow until M2 | done (M1-3) |
+| `PlayerBase` | MB | friendly `ICombatTarget` with base `Health` and `Depleted` event; knows nothing about the outcome | done (M1-3) |
 | `WaveDefinition`, `WaveSpawnEntry` | SO / data | start time, enemy unit def, weapon def, count, interval, boss flag (no behavior until M2-7); `Validate()` | done (M2-1) |
-| `WaveRunner` | MB | runs one wave schedule through the enemy `UnitSpawner`, reports schedule complete, resolves the battle outcome once (`BattleEnded`: loss checked first, win = schedule complete and no active enemy) | done (M2-1) |
+| `WaveRunner` | MB | runs one wave schedule through the enemy `UnitSpawner`; raises `ScheduleCompleted` and `WaveCleared` once (schedule complete and no active enemy); `Stop` halts spawning. No base or outcome knowledge | done (M2-1, clear-only: M2-2) |
 
 **Flow** (`Scripts/Flow/`)
 
 | Script | Kind | Responsibility | Status |
 |---|---|---|---|
-| `RunDefinition` | SO | ordered waves, lives, starting gold, starting items | planned |
-| `RunState` | C# | wave index, lives, best wave; events | planned |
-| `GameFlowController` | MB | phase machine (Menu, Preparation, ToBattle, Battle, Result, RunEnd); ordered battle start/end; reacts to `WaveRunner.BattleEnded` | planned |
+| `RunDefinition` | SO | ordered waves, lives, starting bag items (item + origin) and container items; `Validate()`; `ApplyStartingItems(BagManager)` (starting gold: M2-4 with `Wallet`) | done (M2-2) |
+| `RunState` | C# | wave index, lives, best wave (kept across runs in a session), `RecordWin`/`RecordLoss`/`StartNewRun`, `Changed` | done (M2-2) |
+| `BattleOutcome` | C# | one battle's outcome: collects "wave cleared" and "base depleted" reports, `Resolve()` once per frame settles it exactly once; loss wins a same-frame tie | done (M2-2) |
+| `GameFlowController` | MB | phase machine, one state object per phase (Preparation, Battle, Result, RunEnd; Menu and ToBattle later); ordered battle start/end; creates a `BattleOutcome` per battle and resolves it in `LateUpdate`; duplicate battle starts ignored | done (M2-2) |
 | `BattleStats` | C# | per-battle counters for the result screen | planned |
 | `CameraDirector` | MB | DOTween position + ortho size for prep/battle | planned |
-| `GameSceneBootstrap` | MB | builds plain C# owners, wires references | planned |
+| `GameSceneBootstrap` | MB | single composition root: builds the bag owners, flow, views and drag input; initializes production and the wave runner | done (M2-2) |
 
 **Economy** (`Scripts/Economy/`)
 
@@ -304,18 +305,19 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 | `ShopView`, `HudView`, `ResultView`, `RunEndView`, `PauseView`, `SettingsView`, `MainMenuView`, `CreditsView`, `HintBannerView` | screens in 1.11 | planned |
 | `UnitFeedback` | hit flash (MaterialPropertyBlock, `SpriteFlash` material), knockback, DOTween death squash + fade; kills tweens on release | done (M1-2); death poof: polish backlog |
 | `PlayerBaseHealthBar` | MB | simple world-space base-health display above the tent | done (M1-3) |
+| `GameFlowView` | placeholder screen-space panel: wave/lives/best line, result or run-end message, one Battle/Continue/New run button; splits into `HudView`/`ResultView`/`RunEndView` later | placeholder (M2-2) |
 | `AudioPlayer` + `SoundLibrary` (SO) | plays named cues; referenced explicitly | planned |
 | `SettingsStore`, `ProgressStore` | PlayerPrefs read/write | planned |
 
 ### 3.5 Key flows
 
-**Battle start** (`GameFlowController`): lock `BagManager` → `Shop` closes → sell container via `Wallet` → `BagProductionController.BeginProduction(grid)` prepared → `CameraDirector.ToBattle()` → on complete: start production ticking + `WaveRunner.Begin(wave)`.
+**Battle start** (`GameFlowController`, only from Preparation; other requests ignored): lock `BagManager` (a drag in progress is cancelled and restored) → `Shop` closes → sell container via `Wallet` → new `BattleOutcome`, subscribed to `WaveRunner.WaveCleared` and `PlayerBase.Depleted` → `BagProductionController.BeginProduction()` prepared → `CameraDirector.ToBattle()` → on complete: start production ticking + `WaveRunner.Begin(wave)`. (M2-2 has no shop, wallet or camera yet: production and the wave begin at once.)
 
 **Production → unit**: `BagProductionSession.Tick` → `ProductionRequest` → `BagProductionController` → friendly `UnitSpawner.Spawn(loadout)` → `CombatUnit.Initialize`.
 
 **Unit death**: `Health.Depleted` → state machine enters `Death` → feedback plays → `CombatUnit` reports finished → its `UnitSpawner.Release` (at most once).
 
-**Battle end**: outcome check (schedule complete ∧ no active enemies ∧ base alive → win; base HP 0 → loss), resolved once → stop production + wave → both spawners `RecycleAll` → reward/life change → `ResultView` → Preparation or RunEnd.
+**Battle end**: `WaveRunner` only reports "wave cleared" (schedule complete ∧ no active enemies); `PlayerBase` only reports depletion. `BattleOutcome` collects both, and `GameFlowController` calls `Resolve()` in `LateUpdate`, after every report of the frame: base depleted → loss (also when the wave cleared in the same frame), else wave cleared → win; it resolves exactly once → stop production + `WaveRunner.Stop()` → both spawners `RecycleAll` → base `Health.Restore()` (after a loss too, so the retry starts at full) → `RunState.RecordWin` / `RecordLoss` (reward: M2-4) → Result → Continue → Preparation, or RunEnd when lives are 0 or the last wave is cleared → New run: `RunState.StartNewRun` + `RunDefinition.ApplyStartingItems` → Preparation. The bag stays locked from battle start until Preparation.
 
 ### 3.6 Tests
 

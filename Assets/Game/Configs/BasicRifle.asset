@@ -16,7 +16,7 @@ MonoBehaviour:
   level: 1
   nextLevelDefinition: {fileID: 0}
   role: 1
-  productionDurationSeconds: 6
+  productionDurationSeconds: 2
   unitDefinition: {fileID: 0}
   movementSpeedMultiplier: 0.35
   engagementRange: 1

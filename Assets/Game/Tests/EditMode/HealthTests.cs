@@ -24,6 +24,22 @@ namespace BagManagementBattler.Tests
         }
 
         [Test]
+        public void Restore_RefillsAndAllowsDepletionAgain()
+        {
+            var health = new Health(10f);
+            int depletedCount = 0;
+            health.Depleted += () => depletedCount++;
+            health.TakeDamage(10f);
+
+            health.Restore();
+
+            Assert.That(health.Current, Is.EqualTo(10f));
+            Assert.That(health.IsDepleted, Is.False);
+            health.TakeDamage(10f);
+            Assert.That(depletedCount, Is.EqualTo(2));
+        }
+
+        [Test]
         public void ConstructorAndDamage_RejectInvalidRanges()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new Health(0f));

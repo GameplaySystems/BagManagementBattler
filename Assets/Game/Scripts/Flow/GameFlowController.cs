@@ -1,0 +1,204 @@
+using System;
+using BagManagementBattler.Bag;
+using BagManagementBattler.Combat;
+using UnityEngine;
+
+namespace BagManagementBattler.Flow
+{
+    public enum GamePhase
+    {
+        Preparation,
+        Battle,
+        Result,
+        RunEnd
+    }
+
+    /// <summary>
+    /// Phase machine for the run loop: Preparation → Battle → Result → Preparation or RunEnd. The only class that
+    /// calls across controllers in order (battle start and end). Each phase is its own state object.
+    /// </summary>
+    public sealed class GameFlowController : MonoBehaviour
+    {
+        private BagManager bag;
+        private BagProductionController production;
+        private WaveRunner waveRunner;
+        private UnitSpawner friendlySpawner;
+        private UnitSpawner enemySpawner;
+        private PlayerBase playerBase;
+        private RunDefinition runDefinition;
+
+        private IGamePhase current;
+        private IGamePhase preparation;
+        private IGamePhase battle;
+        private IGamePhase result;
+        private IGamePhase runEnd;
+
+        public event Action PhaseChanged;
+
+        public RunState Run { get; private set; }
+        public GamePhase Phase => current.Id;
+        public BattleResult LastResult { get; private set; }
+        public bool IsInitialized => current != null;
+
+        public void Initialize(
+            BagManager configuredBag,
+            BagProductionController configuredProduction,
+            WaveRunner configuredWaveRunner,
+            UnitSpawner configuredFriendlySpawner,
+            UnitSpawner configuredEnemySpawner,
+            PlayerBase configuredPlayerBase,
+            RunDefinition configuredRun)
+        {
+            if (IsInitialized)
+            {
+                throw new InvalidOperationException("The game flow is already initialized.");
+            }
+
+            bag = configuredBag ?? throw new ArgumentNullException(nameof(configuredBag));
+            production = configuredProduction != null ? configuredProduction : throw new ArgumentNullException(nameof(configuredProduction));
+            waveRunner = configuredWaveRunner != null ? configuredWaveRunner : throw new ArgumentNullException(nameof(configuredWaveRunner));
+            friendlySpawner = configuredFriendlySpawner != null ? configuredFriendlySpawner : throw new ArgumentNullException(nameof(configuredFriendlySpawner));
+            enemySpawner = configuredEnemySpawner != null ? configuredEnemySpawner : throw new ArgumentNullException(nameof(configuredEnemySpawner));
+            playerBase = configuredPlayerBase != null ? configuredPlayerBase : throw new ArgumentNullException(nameof(configuredPlayerBase));
+            runDefinition = configuredRun != null ? configuredRun : throw new ArgumentNullException(nameof(configuredRun));
+            runDefinition.Validate();
+
+            Run = new RunState(runDefinition.Waves.Count, runDefinition.Lives);
+            preparation = new PreparationPhase(this);
+            battle = new BattlePhase(this);
+            result = new ResultPhase();
+            runEnd = new RunEndPhase();
+            runDefinition.ApplyStartingItems(bag);
+            ChangePhase(preparation);
+        }
+
+        // LateUpdate: every report of this frame (wave clear, base damage) is in before the outcome resolves.
+        private void LateUpdate()
+        {
+            current?.Tick();
+        }
+
+        /// <summary>Starts the battle from Preparation; ignored in any other phase (duplicate starts).</summary>
+        public void RequestBattle()
+        {
+            if (current == preparation)
+            {
+                ChangePhase(battle);
+            }
+        }
+
+        /// <summary>Leaves Result (to Preparation, or RunEnd when the run is over) or RunEnd (new run).</summary>
+        public void Continue()
+        {
+            if (current == result)
+            {
+                ChangePhase(Run.IsOver ? runEnd : preparation);
+            }
+            else if (current == runEnd)
+            {
+                Run.StartNewRun();
+                runDefinition.ApplyStartingItems(bag);
+                ChangePhase(preparation);
+            }
+        }
+
+        private void ChangePhase(IGamePhase next)
+        {
+            current?.Exit();
+            current = next;
+            current.Enter();
+            PhaseChanged?.Invoke();
+        }
+
+        private interface IGamePhase
+        {
+            GamePhase Id { get; }
+            void Enter();
+            void Tick();
+            void Exit();
+        }
+
+        private sealed class PreparationPhase : IGamePhase
+        {
+            private readonly GameFlowController flow;
+
+            public PreparationPhase(GameFlowController flow)
+            {
+                this.flow = flow;
+            }
+
+            public GamePhase Id => GamePhase.Preparation;
+            public void Enter() => flow.bag.Unlock();
+            public void Tick() { }
+            public void Exit() { }
+        }
+
+        private sealed class BattlePhase : IGamePhase
+        {
+            private readonly GameFlowController flow;
+            private BattleOutcome outcome;
+
+            public BattlePhase(GameFlowController flow)
+            {
+                this.flow = flow;
+            }
+
+            public GamePhase Id => GamePhase.Battle;
+
+            public void Enter()
+            {
+                flow.bag.Lock();
+                outcome = new BattleOutcome();
+                flow.waveRunner.WaveCleared += outcome.ReportWaveCleared;
+                flow.playerBase.Depleted += outcome.ReportBaseDepleted;
+                flow.production.BeginProduction();
+                flow.waveRunner.Begin(flow.runDefinition.Waves[flow.Run.WaveIndex]);
+            }
+
+            public void Tick()
+            {
+                if (outcome.Resolve())
+                {
+                    flow.LastResult = outcome.Result;
+                    flow.ChangePhase(flow.result);
+                }
+            }
+
+            public void Exit()
+            {
+                flow.waveRunner.WaveCleared -= outcome.ReportWaveCleared;
+                flow.playerBase.Depleted -= outcome.ReportBaseDepleted;
+                flow.production.EndProduction();
+                flow.waveRunner.Stop();
+                flow.friendlySpawner.RecycleAll();
+                flow.enemySpawner.RecycleAll();
+                // Restored after a loss too, or the retry would start with a depleted base.
+                flow.playerBase.Health.Restore();
+                if (outcome.Result == BattleResult.Won)
+                {
+                    flow.Run.RecordWin();
+                }
+                else
+                {
+                    flow.Run.RecordLoss();
+                }
+            }
+        }
+
+        private sealed class ResultPhase : IGamePhase
+        {
+            public GamePhase Id => GamePhase.Result;
+            public void Enter() { }
+            public void Tick() { }
+            public void Exit() { }
+        }
+
+        private sealed class RunEndPhase : IGamePhase
+        {
+            public GamePhase Id => GamePhase.RunEnd;
+            public void Enter() { }
+            public void Tick() { }
+            public void Exit() { }
+        }
+    }
+}

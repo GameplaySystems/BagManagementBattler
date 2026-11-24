@@ -24,18 +24,20 @@
 ## Now
 
 - **Milestone:** M2 Loop (planned Nov 29 – Dec 4; started early on Nov 24)
-- **Current task:** M2-2 — game flow (Queue #1)
+- **Current task:** M2-3 — camera (Queue #1)
 - **Status:** not started
 - **Owner:** unassigned
 - **Last updated:** 2026-11-24 by Claude
 
 ## Handoff notes
 
+- 2026-11-24 Claude (M2-2): **Design decision (user):** `WaveRunner` only raises `WaveCleared` and no longer knows base health; new plain C# `Flow/BattleOutcome` (+ `BattleResult` enum, replaces the old `Combat.BattleOutcome` enum) combines wave cleared and `PlayerBase.Depleted`, resolves once in `GameFlowController.LateUpdate`, loss wins a same-frame tie (Design §3.4/§3.5 updated). Added `Flow/`: `RunDefinition` (+ `Configs/PlaceholderRun.asset`: PlaceholderWave ×3, lives 3, the old hard-coded starting bag/container), `RunState`, `GameFlowController` (nested phase states Preparation/Battle/Result/RunEnd), `GameSceneBootstrap` (= `BagInteractionBootstrap` moved with its .meta, GUID kept; now the only composition root; initializes production and wave runner, builds the flow before the views). `Presentation/GameFlowView`: placeholder screen-space panel with one Battle/Continue/New run button. `BagManager.Lock/Unlock/Clear`, `Health.Restore`, `WaveRunner.Stop`, `BagDragController.RefreshViews` (public; bootstrap calls it on every phase change so a cancelled drag's ghost hides and a new run redraws). Removed: `WaveRunner` serialized fields + `beginOnStart`, production `autoBeginForDebug`. `GameScene`: bootstrap fields rewired by hand in YAML (runDefinition, friendly/enemy spawner, wave runner, player base); stale WaveRunner/production fields removed. Base HP is restored after a loss as well (retry needs it). Starting gold deferred to M2-4 (no `Wallet` to read it). Tests: new `BattleOutcomeTests` (5), `RunStateTests` (6), `RunDefinitionTests` (3, incl. real `PlaceholderRun` on `DefaultBagGrid`), `BagManagerTests` +3 lock/clear, `HealthTests` +1, `WaveRunnerTests` reworked (clear/stop); PlayMode `GameFlowSceneTests` (5: start state, lock + drag restore + duplicate start + ghost hidden, scripted full-wave win, natural full-wave loss with an emptied bag, three losses → RunEnd → new run). Results this session: EditMode 72/72, PlayMode 41/41. User asked to commit after the scene check; committed as "M2-2: game flow and battle outcome" together with the user's `BasicRifle` production retune (6 s → 2 s, not re-run against the unassisted win).
 - 2026-11-24 Claude (M2-1): added `WaveDefinition` + `WaveSpawnEntry` (`Scripts/Combat/WaveDefinition.cs`), `WaveRunner` (`Scripts/Combat/WaveRunner.cs`, also defines `BattleOutcome`), `Configs/PlaceholderWave.asset` (2 × 4 rifle grunts at 1.5 s, second entry at 14 s = quiet gap). `GameScene`: object "Test Enemy Spawner" renamed "Enemy Wave"; its `TestEnemySpawner` component swapped for `WaveRunner` (enemy `UnitSpawner`, tent `PlayerBase`, placeholder wave, `beginOnStart` on; remove `beginOnStart` in M2-2). `TestEnemySpawner` deleted; `SpreadY` moved to `WaveRunner`. Design decision: `WaveRunner` resolves the outcome once (`BattleEnded`), `GameFlowController` will react to it (Design.md §3.4 updated). Win waits for the last dying enemy to be released (0.5 s death delay) since it counts active spawner units. New `WaveRunnerTests` (9, EditMode). Results this session: EditMode 55/55, PlayMode 36/36. User scene check passed; committed as "M2-1: waves and outcome" (code + both doc changes).
 - 2026-11-24 Claude: M1 closed (see Done log). M2 broken into M2-1 … M2-7 with the user. Decisions: buying is click-to-buy into the container; preparation UI (shop row, reroll, expansion, Battle button, container) lives in a **world-space** Canvas under the bag so the battle camera move hides it naturally; the battle HUD is screen-space (`Design.md` §1.3a). 3A.5 moved to Later (the user saw no queueing in real fights). Last full results: EditMode 46/46, PlayMode 36/36.
 
 ## Found, not fixed
 
+- Balance: the starting bag **lost** `PlaceholderWave` unassisted in M2-2 PlayMode (time scale 1 and 4; base fell after ~31 s) with the rifle at 6 s; the user has since retuned it to 2 s, not re-checked by a test. The full-wave win test is therefore scripted (the test kills each enemy). Wave 1 should be winnable with the starting bag; tune in M2-7 or with the first wave assets.
 - `CrowbarLevel2` is still 3.4 s / range 0.7, but L1 is now 2 s / 0.15. L2 is slower and longer-ranged than L1, which breaks the 1.9 level rule (×0.85 → 1.7 s). Re-derive it when L2 matters (M3 content).
 - Separation can nudge a stopped unit just out of range (seen in the scene test: gap 0.152 vs range 0.15), so it steps back in on the next fixed step. Addressed by 3A.4 hysteresis (margin 0.05); recheck it in the 3A.4 scene check.
 - The soldier art exists twice: the separate `Assets/Game/Art/Soldier_Sprites/PNG/` files and `soldier_atlas_512.png`. The configs only use `PNG/`; decide whether to delete the atlas or switch to it (e.g. before the M3 content pass).
@@ -45,27 +47,23 @@
 
 Every M2 task ends in something the user can play or see. UI in M2 is plain but built as the real view scripts (`Design.md` §3.4), so M4 restyles instead of replacing. Rules: `Design.md` §1.2, §1.3, §1.3a, §1.4, §1.10, §1.11, §3.5.
 
-1. **M2-2 — game flow**
-   - **Scope:** `GameFlowController` phase machine (Preparation → Battle → Result → Preparation or RunEnd), using the State pattern like units; `RunDefinition` (ordered waves, lives 3, starting gold, starting items); `RunState` (wave index, lives, best wave, events). Battle start: lock `BagManager` (an in-progress drag is cancelled and restored), begin production, start `WaveRunner`. Battle end: stop production, `RecycleAll` on both spawners, base health restored after a win, a life lost after a loss (retry the same wave, keep bag and container), 0 lives → RunEnd → new run. Plain placeholder Battle button and result/run-end text. `GameSceneBootstrap` becomes the single composition root (absorbs `BagInteractionBootstrap`). Remove the production debug auto-begin. Duplicate battle starts are ignored.
-   - **Tests:** phase transitions; bag locked during battle and unlocked after; a drag in progress at battle start is restored; lives/retry/run-end rules; battle end leaves zero active units.
-   - **Check:** play 3 placeholder waves: win, lose a life, retry, run out of lives, restart.
-2. **M2-3 — camera**
+1. **M2-3 — camera**
    - **Scope:** `CameraDirector`, DOTween position + orthographic size, per `Design.md` §1.3a. Preparation view: lower and closer, framing bag, preparation UI and container. Battle view: the camera moves up until its bottom edge sits slightly below the bag. Preparation UI and container go in a **world-space** Canvas under the bag (move the container there if it is screen-space; mouse/touch dragging between container and bag must keep working). Battle HUD is screen-space. Production and the wave start only after the camera move completes. Both views must fit the 540×960 portrait canvas.
    - **Tests:** phase change triggers the right view; battle start waits for the move; bag input is blocked during the move.
    - **Check:** smooth moves both ways in the Editor and the WebGL build; container dragging still works.
-3. **M2-4 — gold**
+2. **M2-4 — gold**
    - **Scope:** `Wallet` (balance, `CanAfford`, `Spend`, `Grant`, `Changed`); starting gold; wave reward and loss consolation (§1.9 targets); loose container items sold at battle start for their sell value. Needs a buy price on item definitions (sell = ratio of it). Placeholder gold text in the preparation UI and the battle HUD.
    - **Tests:** spend never goes negative; rewards and consolation; container sell-off amount, and the container ends empty.
    - **Check:** the gold number changes correctly through a run.
-4. **M2-5 — shop**
+3. **M2-5 — shop**
    - **Scope:** `ShopDefinition` (offer pools per wave band with weights, reroll cost list, offers per row) and `Shop` (current offers, `Buy` → item to the end of the container, `Reroll` at a rising cost that resets each wave; never touches the container otherwise). Click-to-buy. `ShopView` row with price and an unaffordable state. New offers every preparation.
    - **Tests:** buy deducts and appends to the container; can't buy unaffordable; reroll cost sequence and per-wave reset; offers only from the current wave band's pool.
    - **Check:** buy, reroll, run out of money.
-5. **M2-6 — bag expansion**
+4. **M2-6 — bag expansion**
    - **Scope:** `BagGrid` unlock (atomic, validated); one expansion piece offered per preparation (1×1, 1×2, 2×1, 1×3, 3×1), only placements that touch unlocked cells and fit the max grid; preview of the cells it unlocks; rising price; `BagExpansionShop` goes through `BagManager`.
    - **Tests:** only valid adjacent pieces are offered; unlock is atomic; price sequence; no offer when the grid is full.
    - **Check:** the bag grows during a run.
-6. **M2-7 — full rough run**
+5. **M2-7 — full rough run**
    - **Scope:** 10 rough wave assets with existing enemies; bosses on waves 5 and 10 as 2× scaled default enemies; `BattleStats` (units produced per weapon, enemies defeated, base damage taken, gold earned) as plain text on the result; a run-won screen after wave 10.
    - **Tests:** stats counters; run won after wave 10; best wave updates.
    - **Check:** **an ugly but complete 10-wave run, start to finish, in the WebGL build.** That closes M2.
@@ -93,3 +91,4 @@ Every M2 task ends in something the user can play or see. UI in M2 is plain but 
 | M1-3 | release-once + `RecycleAll`; shared unit/base targeting and base health bar; bounded nearest-target reacquisition with sticky attack targets; portrait 540×960 WebGL build verified in browser | `349d09f`, `84199db`, commit "M1-3: fix target reacquisition and close M1" |
 | M1 | Combat milestone complete through M1-3; automated suites, fresh WebGL build and browser acceptance passed | commit "M1-3: fix target reacquisition and close M1" |
 | M2-1 | `WaveDefinition`/`WaveSpawnEntry` with `Validate()`, `WaveRunner` (schedule, outcome once via `BattleEnded`, loss first), `PlaceholderWave` with a quiet gap, `TestEnemySpawner` removed | commit "M2-1: waves and outcome" |
+| M2-2 | `GameFlowController` phase states, `BattleOutcome` (wave cleared + base depleted, once, loss wins ties), `RunDefinition`/`PlaceholderRun`, `RunState`, bag lock/clear, `GameSceneBootstrap` as the single root, placeholder `GameFlowView`, full-wave win/loss PlayMode tests | commit "M2-2: game flow and battle outcome" |

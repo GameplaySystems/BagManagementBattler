@@ -1,5 +1,6 @@
 using System.Collections;
 using BagManagementBattler.Bag;
+using BagManagementBattler.Flow;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -18,7 +19,7 @@ namespace BagManagementBattler.Tests
 
             GameObject interaction = GameObject.Find("Bag Interaction");
             Assert.That(interaction, Is.Not.Null);
-            Assert.That(interaction.GetComponent<BagInteractionBootstrap>(), Is.Not.Null);
+            Assert.That(interaction.GetComponent<GameSceneBootstrap>(), Is.Not.Null);
             Assert.That(interaction.GetComponent<BagDragController>(), Is.Not.Null);
 
             GameObject cells = GameObject.Find("Cells");
