@@ -1,6 +1,7 @@
 using System;
 using BagManagementBattler.Bag;
 using BagManagementBattler.Combat;
+using BagManagementBattler.Economy;
 using UnityEngine;
 
 namespace BagManagementBattler.Flow
@@ -37,6 +38,8 @@ namespace BagManagementBattler.Flow
         public event Action PhaseChanged;
 
         public RunState Run { get; private set; }
+        public Wallet Wallet { get; private set; }
+        public RunDefinition RunDefinition => runDefinition;
         public GamePhase Phase => current.Id;
         public BattleResult LastResult { get; private set; }
         public bool IsInitialized => current != null;
@@ -67,6 +70,7 @@ namespace BagManagementBattler.Flow
             runDefinition.Validate();
 
             Run = new RunState(runDefinition.Waves.Count, runDefinition.Lives);
+            Wallet = new Wallet(runDefinition.StartingGold);
             preparation = new PreparationPhase(this);
             battle = new BattlePhase(this);
             result = new ResultPhase();
@@ -100,6 +104,7 @@ namespace BagManagementBattler.Flow
             else if (current == runEnd)
             {
                 Run.StartNewRun();
+                Wallet.Reset(runDefinition.StartingGold);
                 runDefinition.ApplyStartingItems(bag);
                 ChangePhase(preparation);
             }
@@ -158,7 +163,13 @@ namespace BagManagementBattler.Flow
 
             public void Enter()
             {
+                // Lock first: a cancelled container drag goes back to the container and is sold with it.
                 flow.bag.Lock();
+                foreach (BagItemInstance item in flow.bag.Container.RemoveAll())
+                {
+                    flow.Wallet.Grant(flow.runDefinition.SellValue(item.Definition));
+                }
+
                 outcome = new BattleOutcome();
                 flow.waveRunner.WaveCleared += outcome.ReportWaveCleared;
                 flow.playerBase.Depleted += outcome.ReportBaseDepleted;
@@ -198,10 +209,12 @@ namespace BagManagementBattler.Flow
                 flow.playerBase.Health.Restore();
                 if (outcome.Result == BattleResult.Won)
                 {
+                    flow.Wallet.Grant(flow.runDefinition.WaveReward(flow.Run.WaveIndex));
                     flow.Run.RecordWin();
                 }
                 else
                 {
+                    flow.Wallet.Grant(flow.runDefinition.LossConsolation);
                     flow.Run.RecordLoss();
                 }
             }

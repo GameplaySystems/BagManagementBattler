@@ -45,6 +45,14 @@ namespace BagManagementBattler.Bag
             items.Insert(index, item);
         }
 
+        /// <summary>Empties the container and returns what it held, in order.</summary>
+        public List<BagItemInstance> RemoveAll()
+        {
+            var removed = new List<BagItemInstance>(items);
+            items.Clear();
+            return removed;
+        }
+
         public bool TryRemove(BagItemInstance item, out int originalIndex)
         {
             if (item == null)

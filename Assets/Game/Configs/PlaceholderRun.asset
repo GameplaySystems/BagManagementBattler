@@ -29,3 +29,9 @@ MonoBehaviour:
   startingContainerItems:
   - {fileID: 11400000, guid: 081abce14ab34faca2a85685f432479e, type: 2}
   - {fileID: 11400000, guid: c28ccda3664c4497a52e32b0800d97ab, type: 2}
+  startingGold: 10
+  waveRewardBase: 8
+  waveRewardPerWave: 1
+  bossWaveBonus: 5
+  lossConsolation: 4
+  sellPercent: 50

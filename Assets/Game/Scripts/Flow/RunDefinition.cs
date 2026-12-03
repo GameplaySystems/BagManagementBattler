@@ -31,8 +31,20 @@ namespace BagManagementBattler.Flow
         [SerializeField] private List<StartingBagItem> startingBagItems = new List<StartingBagItem>();
         [SerializeField] private List<BagItemDefinition> startingContainerItems = new List<BagItemDefinition>();
 
+        [Header("Gold")]
+        [SerializeField, Min(0)] private int startingGold = 10;
+        [SerializeField, Tooltip("Wave reward = base + per wave × wave number (+ boss bonus)."), Min(0)]
+        private int waveRewardBase = 8;
+        [SerializeField, Min(0)] private int waveRewardPerWave = 1;
+        [SerializeField, Min(0)] private int bossWaveBonus = 5;
+        [SerializeField, Min(0)] private int lossConsolation = 4;
+        [SerializeField, Tooltip("Sell value = buy price × percent / 100, rounded down."), Range(0, 100)]
+        private int sellPercent = 50;
+
         public IReadOnlyList<WaveDefinition> Waves => waves;
         public int Lives => lives;
+        public int StartingGold => startingGold;
+        public int LossConsolation => lossConsolation;
         public IReadOnlyList<StartingBagItem> StartingBagItems => startingBagItems;
         public IReadOnlyList<BagItemDefinition> StartingContainerItems => startingContainerItems;
 
@@ -77,7 +89,32 @@ namespace BagManagementBattler.Flow
 
                 item.Validate();
             }
+
+            if (startingGold < 0 || waveRewardBase < 0 || waveRewardPerWave < 0 || bossWaveBonus < 0 || lossConsolation < 0)
+            {
+                throw new InvalidOperationException($"Run '{name}' has a negative gold value.");
+            }
+
+            if (sellPercent < 0 || sellPercent > 100)
+            {
+                throw new InvalidOperationException($"Run '{name}' sell percent must be 0–100.");
+            }
         }
+
+        /// <summary>Gold for clearing the wave at this zero-based index; boss waves pay a bonus.</summary>
+        public int WaveReward(int waveIndex)
+        {
+            WaveDefinition wave = waves[waveIndex];
+            bool isBossWave = false;
+            foreach (WaveSpawnEntry entry in wave.Entries)
+            {
+                isBossWave |= entry.IsBoss;
+            }
+
+            return waveRewardBase + waveRewardPerWave * (waveIndex + 1) + (isBossWave ? bossWaveBonus : 0);
+        }
+
+        public int SellValue(BagItemDefinition item) => item.BuyPrice * sellPercent / 100;
 
         /// <summary>Empties the bag and container, then fills them with the starting items.</summary>
         public void ApplyStartingItems(BagManager bag)

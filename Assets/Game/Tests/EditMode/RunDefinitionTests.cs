@@ -96,6 +96,71 @@ namespace BagManagementBattler.Tests
             Assert.That(bag.Container.Count, Is.EqualTo(2));
         }
 
+        [Test]
+        public void Validate_RejectsNegativeGoldAndSellPercentOutOfRange()
+        {
+            foreach ((string field, int value) in new[]
+                     {
+                         ("startingGold", -1), ("waveRewardBase", -1), ("waveRewardPerWave", -1),
+                         ("bossWaveBonus", -1), ("lossConsolation", -1), ("sellPercent", -1), ("sellPercent", 101)
+                     })
+            {
+                RunDefinition run = Track(RunDefinition.CreateTransient(new[] { wave }, 3));
+                SetInt(run, field, value);
+                Assert.Throws<InvalidOperationException>(run.Validate, field);
+            }
+        }
+
+        [Test]
+        public void WaveReward_IsBasePlusWaveNumber_WithABossBonus()
+        {
+            UnitDefinition enemy = Track(UnitDefinition.CreateTransient(CombatTeam.Enemy, UnitArchetype.Basic, 1, 1f));
+            WaveDefinition bossWave = Track(WaveDefinition.CreateTransient(
+                new[] { new WaveSpawnEntry(enemy, item, 1, 1f, 0f, isBoss: true) }));
+            RunDefinition run = Track(RunDefinition.CreateTransient(new[] { wave, bossWave }, 3));
+
+            Assert.That(run.StartingGold, Is.EqualTo(10));
+            Assert.That(run.LossConsolation, Is.EqualTo(4));
+            Assert.That(run.WaveReward(0), Is.EqualTo(9), "8 + wave 1");
+            Assert.That(run.WaveReward(1), Is.EqualTo(15), "8 + wave 2 + boss 5");
+        }
+
+        [Test]
+        public void SellValue_IsHalfTheBuyPrice_RoundedDown()
+        {
+            RunDefinition run = Track(RunDefinition.CreateTransient(new[] { wave }, 3));
+            BagItemDefinition priced = Track(BagItemDefinition.CreateTransient("priced", OneCell));
+
+            SetInt(priced, "buyPrice", 7);
+            Assert.That(run.SellValue(priced), Is.EqualTo(3));
+            SetInt(priced, "buyPrice", 3);
+            Assert.That(run.SellValue(priced), Is.EqualTo(1));
+            SetInt(priced, "buyPrice", -1);
+            Assert.Throws<InvalidOperationException>(priced.Validate);
+        }
+
+        [Test]
+        public void AuthoredPlaceholderRun_StartingContainerSellsForTheExpectedGold()
+        {
+            RunDefinition run = AssetDatabase.LoadAssetAtPath<RunDefinition>("Assets/Game/Configs/PlaceholderRun.asset");
+            int total = 0;
+            foreach (BagItemDefinition containerItem in run.StartingContainerItems)
+            {
+                Assert.That(containerItem.BuyPrice, Is.GreaterThan(0), containerItem.name);
+                total += run.SellValue(containerItem);
+            }
+
+            Assert.That(run.StartingGold, Is.EqualTo(10));
+            Assert.That(total, Is.EqualTo(2), "two L1 items at price 3 sell for 1 each");
+        }
+
+        private static void SetInt(Object target, string field, int value)
+        {
+            var serialized = new SerializedObject(target);
+            serialized.FindProperty(field).intValue = value;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         private void AssertInvalid(
             IEnumerable<WaveDefinition> waves,
             int lives,

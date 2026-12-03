@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Bag.BagItemDefinition
   itemTypeId: weapon.crowbar.basic
   level: 1
+  buyPrice: 3
   nextLevelDefinition: {fileID: 11400000, guid: a2c7e8d1f4b64c9aa6e3b5d8071f2c44, type: 2}
   role: 1
   productionDurationSeconds: 2

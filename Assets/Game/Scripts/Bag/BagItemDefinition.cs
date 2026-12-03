@@ -34,6 +34,8 @@ namespace BagManagementBattler.Bag
     {
         [SerializeField] private string itemTypeId = "item";
         [SerializeField] private int level = 1;
+        [SerializeField, Tooltip("Shop price in gold; the sell value is the run's sell percent of it."), Min(0)]
+        private int buyPrice;
         [SerializeField] private BagItemDefinition nextLevelDefinition;
         [SerializeField] private BagItemRole role = BagItemRole.Soldier;
         [SerializeField, Tooltip("Used only when Role is Weapon.")]
@@ -67,6 +69,7 @@ namespace BagManagementBattler.Bag
 
         public string ItemTypeId => itemTypeId;
         public int Level => level;
+        public int BuyPrice => buyPrice;
         public BagItemDefinition NextLevelDefinition => nextLevelDefinition;
         public BagItemRole Role => role;
         public float ProductionDurationSeconds => productionDurationSeconds;
@@ -96,6 +99,11 @@ namespace BagManagementBattler.Bag
             if (level < 1)
             {
                 throw new InvalidOperationException("An item definition level must be at least one.");
+            }
+
+            if (buyPrice < 0)
+            {
+                throw new InvalidOperationException("An item buy price cannot be negative.");
             }
 
             if (!Enum.IsDefined(typeof(BagItemRole), role))

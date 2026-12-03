@@ -16,6 +16,7 @@ namespace BagManagementBattler.Presentation
         private GameFlowController flow;
         private Text statusText;
         private Text messageText;
+        private Text preparationGoldText;
         private Text continueLabel;
         private Button continueButton;
         private Button battleButton;
@@ -31,6 +32,7 @@ namespace BagManagementBattler.Presentation
             Build(preparationCanvas);
             flow.PhaseChanged += Refresh;
             flow.Run.Changed += Refresh;
+            flow.Wallet.Changed += Refresh;
             Refresh();
         }
 
@@ -40,6 +42,7 @@ namespace BagManagementBattler.Presentation
             {
                 flow.PhaseChanged -= Refresh;
                 flow.Run.Changed -= Refresh;
+                flow.Wallet.Changed -= Refresh;
             }
         }
 
@@ -47,7 +50,8 @@ namespace BagManagementBattler.Presentation
         {
             RunState run = flow.Run;
             statusText.text =
-                $"Wave {Mathf.Min(run.WaveIndex + 1, run.WaveCount)}/{run.WaveCount}   Lives {run.Lives}   Best {run.BestWave}";
+                $"Wave {Mathf.Min(run.WaveIndex + 1, run.WaveCount)}/{run.WaveCount}   Lives {run.Lives}   Best {run.BestWave}   Gold {flow.Wallet.Balance}";
+            preparationGoldText.text = $"Gold {flow.Wallet.Balance}";
             switch (flow.Phase)
             {
                 case GamePhase.Preparation:
@@ -90,6 +94,10 @@ namespace BagManagementBattler.Presentation
             // Top of the preparation canvas: between the bag and the container (Design 1.3a).
             battleButton = CreateButton("Battle Button", preparationCanvas, font, new Vector2(0f, -24f), flow.RequestBattle, out Text battleLabel);
             battleLabel.text = "Battle";
+            // Left of the Battle button, above the container panel (which ends 156 px below the canvas top).
+            preparationGoldText = CreateText("Gold", preparationCanvas, font, 48, new Vector2(-310f, -24f));
+            preparationGoldText.rectTransform.sizeDelta = new Vector2(260f, 100f);
+            preparationGoldText.color = new Color(0.95f, 0.8f, 0.3f);
         }
 
         private static Button CreateButton(

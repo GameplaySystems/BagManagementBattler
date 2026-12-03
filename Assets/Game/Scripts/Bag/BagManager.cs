@@ -55,10 +55,7 @@ namespace BagManagementBattler.Bag
                 }
             }
 
-            while (Container.Count > 0)
-            {
-                Container.TryRemove(Container.Items[0], out _);
-            }
+            Container.RemoveAll();
         }
 
         public bool BeginDrag(BagItemInstance item)

@@ -115,6 +115,25 @@ namespace BagManagementBattler.Tests
         }
 
         [UnityTest]
+        public IEnumerator BattleStart_SellsTheContainer_IncludingACancelledContainerDrag()
+        {
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(flow.RunDefinition.StartingGold));
+            Assert.That(bag.Container.Count, Is.EqualTo(2));
+            int expected = flow.Wallet.Balance + ContainerSellValue();
+            Assert.That(bag.BeginDrag(bag.Container.Items[0]), Is.True);
+
+            flow.RequestBattle();
+
+            Assert.That(bag.IsDragging, Is.False);
+            Assert.That(bag.Container.Count, Is.Zero, "the container ends empty");
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(expected));
+            Assert.That(expected, Is.GreaterThan(flow.RunDefinition.StartingGold), "real items have a sell value");
+            flow.RequestBattle();
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(expected), "a duplicate start sells nothing");
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator BattleEndingBeforeTheCameraArrives_StartsNothingLate()
         {
             flow.RequestBattle();
@@ -154,6 +173,7 @@ namespace BagManagementBattler.Tests
         {
             // Scripted win: the whole schedule runs and every enemy dies through its normal death path, but
             // the test does the killing so the result does not depend on content balance.
+            int expectedGold = flow.Wallet.Balance + ContainerSellValue() + flow.RunDefinition.WaveReward(0);
             Time.timeScale = TestTimeScale;
             flow.RequestBattle();
 
@@ -179,6 +199,7 @@ namespace BagManagementBattler.Tests
             Assert.That(flow.Run.WaveIndex, Is.EqualTo(1));
             Assert.That(flow.Run.BestWave, Is.EqualTo(1));
             Assert.That(flow.Run.Lives, Is.EqualTo(3));
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(expectedGold), "sell-off + wave 1 reward");
 
             flow.Continue();
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Preparation));
@@ -191,22 +212,27 @@ namespace BagManagementBattler.Tests
         [UnityTest]
         public IEnumerator FullWave_Lost_CostsALife_KeepsBag_AndRetriesTheSameWave()
         {
-            // An empty bag produces nothing, so the wave walks to the tent and destroys it.
-            var looseItems = new List<BagItemInstance>();
+            // Weapons without the soldier produce nothing, so the wave walks to the tent and destroys it.
+            BagItemInstance soldier = bag.Grid.GetOccupant(new Vector2Int(3, 3));
+            Assert.That(bag.BeginDrag(soldier), Is.True);
+            bag.DropToContainer();
+            var weapons = new List<BagItemInstance>();
+            var weaponCells = new List<Vector2Int>();
             for (int x = 0; x < bag.Grid.Width; x++)
             {
                 for (int y = 0; y < bag.Grid.Height; y++)
                 {
                     BagItemInstance occupant = bag.Grid.GetOccupant(new Vector2Int(x, y));
-                    if (occupant != null && bag.BeginDrag(occupant))
+                    if (occupant != null && !weapons.Contains(occupant))
                     {
-                        bag.DropToContainer();
-                        looseItems.Add(occupant);
+                        weapons.Add(occupant);
+                        weaponCells.Add(occupant.Placement.Value);
                     }
                 }
             }
 
-            int containerCount = bag.Container.Count;
+            Assert.That(weapons, Is.Not.Empty);
+            int expectedGold = flow.Wallet.Balance + ContainerSellValue() + flow.RunDefinition.LossConsolation;
             Time.timeScale = TestTimeScale;
             flow.RequestBattle();
 
@@ -216,8 +242,13 @@ namespace BagManagementBattler.Tests
             AssertBattleCleanedUp();
             Assert.That(flow.Run.Lives, Is.EqualTo(2));
             Assert.That(flow.Run.WaveIndex, Is.Zero);
-            Assert.That(bag.Container.Count, Is.EqualTo(containerCount), "the bag and container are kept");
-            Assert.That(bag.Container.Items, Is.SupersetOf(looseItems));
+            for (int index = 0; index < weapons.Count; index++)
+            {
+                Assert.That(weapons[index].Placement, Is.EqualTo(weaponCells[index]), "the bag is kept");
+            }
+
+            Assert.That(bag.Container.Count, Is.Zero, "the container was sold at battle start");
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(expectedGold), "sell-off + loss consolation");
 
             flow.Continue();
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Preparation));
@@ -257,6 +288,18 @@ namespace BagManagementBattler.Tests
             Assert.That(flow.Run.WaveIndex, Is.Zero);
             Assert.That(bag.Grid.GetOccupant(new Vector2Int(3, 3)).Definition.Role, Is.EqualTo(BagItemRole.Soldier));
             Assert.That(bag.Container.Count, Is.EqualTo(2), "the starting container, not the old one");
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(flow.RunDefinition.StartingGold), "a new run resets gold");
+        }
+
+        private int ContainerSellValue()
+        {
+            int total = 0;
+            foreach (BagItemInstance item in bag.Container.Items)
+            {
+                total += flow.RunDefinition.SellValue(item.Definition);
+            }
+
+            return total;
         }
 
         private IEnumerator WaitForResult()
