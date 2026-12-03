@@ -41,6 +41,7 @@ namespace BagManagementBattler.Flow
         public RunState Run { get; private set; }
         public Wallet Wallet { get; private set; }
         public Shop Shop { get; private set; }
+        public BagExpansionShop Expansions { get; private set; }
         public RunDefinition RunDefinition => runDefinition;
         public ShopDefinition ShopDefinition => shopDefinition;
         public GamePhase Phase => current.Id;
@@ -77,6 +78,7 @@ namespace BagManagementBattler.Flow
             Run = new RunState(runDefinition.Waves.Count, runDefinition.Lives);
             Wallet = new Wallet(runDefinition.StartingGold);
             Shop = new Shop(shopDefinition, Wallet, bag.Container, new System.Random());
+            Expansions = new BagExpansionShop(shopDefinition, bag, Wallet, new System.Random());
             preparation = new PreparationPhase(this);
             battle = new BattlePhase(this);
             result = new ResultPhase();
@@ -112,6 +114,7 @@ namespace BagManagementBattler.Flow
                 Run.StartNewRun();
                 Wallet.Reset(runDefinition.StartingGold);
                 Shop.ResetRerollCost();
+                Expansions.ResetPrices();
                 runDefinition.ApplyStartingItems(bag);
                 ChangePhase(preparation);
             }
@@ -148,6 +151,7 @@ namespace BagManagementBattler.Flow
             {
                 // New offers every preparation, including the retry after a loss.
                 flow.Shop.Open(flow.Run.WaveIndex);
+                flow.Expansions.Open();
                 // The bag stays locked (from the battle) until the camera has arrived.
                 flow.cameraDirector.MoveToPreparation(() =>
                 {
@@ -179,6 +183,7 @@ namespace BagManagementBattler.Flow
                 // Lock first: a cancelled container drag goes back to the container and is sold with it.
                 flow.bag.Lock();
                 flow.Shop.Close();
+                flow.Expansions.Close();
                 foreach (BagItemInstance item in flow.bag.Container.RemoveAll())
                 {
                     flow.Wallet.Grant(flow.runDefinition.SellValue(item.Definition));

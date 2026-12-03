@@ -181,6 +181,76 @@ namespace BagManagementBattler.Tests
             Assert.That(pending, Is.Empty, "every pool item was offered");
         }
 
+        [UnityTest]
+        public IEnumerator ExpansionOffer_PreviewsItsCells_GrowsTheBag_AndANewRunShrinksItAgain()
+        {
+            BagExpansionShop expansions = flow.Expansions;
+            IReadOnlyList<Vector2Int> piece = expansions.Offer;
+            Assert.That(piece, Is.Not.Null, "an expansion is offered with the first preparation");
+            Color lockedColor = CellColor(FindLockedCellOutside(piece));
+            foreach (Vector2Int cell in piece)
+            {
+                Assert.That(bag.Grid.IsUnlocked(cell), Is.False);
+                Assert.That(CellColor(cell), Is.Not.EqualTo(lockedColor), $"cell {cell} is previewed");
+            }
+
+            yield return WaitForCamera();
+            flow.Wallet.Grant(100);
+            int gold = flow.Wallet.Balance;
+            int price = expansions.Price;
+            Click(GameObject.Find("Bag Expansion Offer"));
+            yield return null;
+
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(gold - price));
+            foreach (Vector2Int cell in piece)
+            {
+                Assert.That(bag.Grid.IsUnlocked(cell), Is.True, $"cell {cell} unlocked");
+                Assert.That(CellColor(cell), Is.EqualTo(CellColor(new Vector2Int(2, 3))), $"cell {cell} drawn unlocked");
+            }
+
+            Assert.That(GameObject.Find("Bag Expansion Offer"), Is.Null, "one piece per preparation");
+
+            flow.RequestBattle();
+            Assert.That(expansions.IsOpen, Is.False, "closed for battle");
+            for (int life = flow.Run.Lives; life > 0; life--)
+            {
+                playerBase.TakeDamage(playerBase.Health.Max);
+                yield return null;
+                flow.Continue();
+                if (flow.Phase == GamePhase.Preparation)
+                {
+                    Assert.That(expansions.Offer, Is.Not.Null, "a retry offers a new piece");
+                    Assert.That(bag.Grid.IsUnlocked(piece[0]), Is.True, "the bag keeps its expansions within a run");
+                    flow.RequestBattle();
+                }
+            }
+
+            Assert.That(flow.Phase, Is.EqualTo(GamePhase.RunEnd));
+            flow.Continue();
+            Assert.That(bag.Grid.IsUnlocked(piece[0]), Is.False, "a new run starts with the starting bag");
+            Assert.That(expansions.ExpansionsBought, Is.Zero);
+        }
+
+        private Vector2Int FindLockedCellOutside(IReadOnlyList<Vector2Int> piece)
+        {
+            for (int x = 0; x < bag.Grid.Width; x++)
+            {
+                for (int y = 0; y < bag.Grid.Height; y++)
+                {
+                    var cell = new Vector2Int(x, y);
+                    if (!bag.Grid.IsUnlocked(cell) && !System.Linq.Enumerable.Contains(piece, cell))
+                    {
+                        return cell;
+                    }
+                }
+            }
+
+            throw new AssertionException("no other locked cell");
+        }
+
+        private static Color CellColor(Vector2Int cell) =>
+            GameObject.Find($"Cell {cell.x},{cell.y}").GetComponent<SpriteRenderer>().color;
+
         private static void Click(GameObject target)
         {
             Assert.That(target, Is.Not.Null);

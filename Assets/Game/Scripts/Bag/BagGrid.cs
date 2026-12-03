@@ -8,6 +8,7 @@ namespace BagManagementBattler.Bag
     {
         private readonly BagGridDefinition definition;
         private readonly BagItemInstance[,] occupancy;
+        private readonly bool[,] unlocked;
 
         public BagGrid(BagGridDefinition definition)
         {
@@ -17,6 +18,8 @@ namespace BagManagementBattler.Bag
             this.definition.Validate();
 
             occupancy = new BagItemInstance[definition.Width, definition.Height];
+            unlocked = new bool[definition.Width, definition.Height];
+            ResetUnlockedCells();
         }
 
         public int Width => definition.Width;
@@ -29,7 +32,62 @@ namespace BagManagementBattler.Bag
 
         public bool IsUnlocked(Vector2Int cell)
         {
-            return definition.IsInBounds(cell) && definition.IsInitiallyUnlocked(cell);
+            return definition.IsInBounds(cell) && unlocked[cell.x, cell.y];
+        }
+
+        /// <summary>
+        /// True when every cell is in bounds, locked and listed once, and at least one shares an edge with an
+        /// unlocked cell (an expansion piece).
+        /// </summary>
+        public bool CanUnlock(IReadOnlyList<Vector2Int> cells)
+        {
+            if (cells == null)
+            {
+                throw new ArgumentNullException(nameof(cells));
+            }
+
+            bool touchesUnlocked = false;
+            HashSet<Vector2Int> unique = new HashSet<Vector2Int>();
+            foreach (Vector2Int cell in cells)
+            {
+                if (!IsInBounds(cell) || IsUnlocked(cell) || !unique.Add(cell))
+                {
+                    return false;
+                }
+
+                touchesUnlocked |= IsUnlocked(cell + Vector2Int.up) || IsUnlocked(cell + Vector2Int.down) ||
+                                   IsUnlocked(cell + Vector2Int.left) || IsUnlocked(cell + Vector2Int.right);
+            }
+
+            return touchesUnlocked;
+        }
+
+        /// <summary>Unlocks all of the cells or none (see <see cref="CanUnlock"/>).</summary>
+        public bool TryUnlock(IReadOnlyList<Vector2Int> cells)
+        {
+            if (!CanUnlock(cells))
+            {
+                return false;
+            }
+
+            foreach (Vector2Int cell in cells)
+            {
+                unlocked[cell.x, cell.y] = true;
+            }
+
+            return true;
+        }
+
+        /// <summary>Back to the definition's starting cells (new run). Only call on an empty grid.</summary>
+        internal void ResetUnlockedCells()
+        {
+            for (int x = 0; x < Width; x++)
+            {
+                for (int y = 0; y < Height; y++)
+                {
+                    unlocked[x, y] = definition.IsInitiallyUnlocked(new Vector2Int(x, y));
+                }
+            }
         }
 
         public BagItemInstance GetOccupant(Vector2Int cell)

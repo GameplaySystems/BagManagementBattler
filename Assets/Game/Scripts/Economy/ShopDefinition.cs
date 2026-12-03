@@ -50,8 +50,16 @@ namespace BagManagementBattler.Economy
         [SerializeField, Min(1)] private int offersPerRow = 3;
         [SerializeField, Tooltip("Cost of the 1st, 2nd, … reroll in a wave; the last cost repeats.")]
         private List<int> rerollCosts = new List<int> { 1, 2, 3, 4, 5 };
+        [SerializeField, Min(1), Tooltip("Price per cell of the first bag expansion in a run.")]
+        private int expansionCellPrice = 4;
+        [SerializeField, Min(0), Tooltip("Added to the price per cell after each expansion bought in the run.")]
+        private int expansionCellPriceStep = 2;
 
         public int OffersPerRow => offersPerRow;
+
+        /// <summary>Price of an expansion piece: (first price + step × expansions already bought) × cells.</summary>
+        public int ExpansionPrice(int cells, int expansionsBought) =>
+            (expansionCellPrice + expansionCellPriceStep * expansionsBought) * cells;
 
         /// <summary>The pool for the wave at this zero-based index.</summary>
         public IReadOnlyList<ShopOffer> OffersForWave(int waveIndex)
@@ -130,18 +138,28 @@ namespace BagManagementBattler.Economy
                     throw new InvalidOperationException($"Shop '{name}' reroll costs must be non-negative and never fall.");
                 }
             }
+
+            if (expansionCellPrice < 1 || expansionCellPriceStep < 0)
+            {
+                throw new InvalidOperationException(
+                    $"Shop '{name}' needs an expansion cell price of at least 1 and a step that never lowers it.");
+            }
         }
 
         public static ShopDefinition CreateTransient(
             IEnumerable<ShopBand> configuredBands,
             int configuredOffersPerRow,
-            IEnumerable<int> configuredRerollCosts)
+            IEnumerable<int> configuredRerollCosts,
+            int configuredExpansionCellPrice = 4,
+            int configuredExpansionCellPriceStep = 2)
         {
             ShopDefinition shop = CreateInstance<ShopDefinition>();
             shop.hideFlags = HideFlags.HideAndDontSave;
             shop.bands = new List<ShopBand>(configuredBands);
             shop.offersPerRow = configuredOffersPerRow;
             shop.rerollCosts = new List<int>(configuredRerollCosts);
+            shop.expansionCellPrice = configuredExpansionCellPrice;
+            shop.expansionCellPriceStep = configuredExpansionCellPriceStep;
             shop.Validate();
             return shop;
         }

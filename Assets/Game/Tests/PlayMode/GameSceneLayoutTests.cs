@@ -109,6 +109,20 @@ namespace BagManagementBattler.Tests
             }
 
             AssertContains(view, WorldRect("Shop Reroll"), "reroll button");
+            AssertContains(view, WorldRect("Bag Expansion Offer"), "expansion offer");
+        }
+
+        [Test]
+        public void ExpansionOffer_SitsBetweenTheShopRowAndTheBattleButton()
+        {
+            Rect expansion = WorldRect("Bag Expansion Offer");
+            for (int slot = 0; slot < bootstrap.Flow.Shop.Offers.Count; slot++)
+            {
+                Assert.That(expansion.yMax, Is.LessThan(WorldRect($"Shop Offer {slot}").yMin), $"below shop offer {slot}");
+            }
+
+            Assert.That(expansion.yMin, Is.GreaterThan(battleButton.yMax), "above the Battle button");
+            Assert.That(expansion.center.x, Is.EqualTo(0f).Within(0.01f), "centred");
         }
 
         [Test]

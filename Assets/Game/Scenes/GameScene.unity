@@ -590,8 +590,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 85dadcb21f254d09816e729ffa115175, type: 3}
   m_Name: 
   m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Flow.CameraDirector
-  preparationPosition: {x: 0, y: -5.546}
-  preparationSize: 3.72
+  preparationPosition: {x: 0, y: -5.722}
+  preparationSize: 3.896
   battlePosition: {x: 0, y: -0.7}
   battleSize: 5.5
   moveDuration: 0.6

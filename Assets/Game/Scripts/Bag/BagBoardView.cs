@@ -9,6 +9,7 @@ namespace BagManagementBattler.Bag
         private const string BagSortingLayer = "Bag";
         private static readonly Color CellColor = new Color(0.75f, 0.86f, 1f, 0.9f);
         private static readonly Color LockedCellColor = new Color(0.22f, 0.25f, 0.32f, 1f); // opaque: no grass shows through
+        private static readonly Color ExpansionPreviewColor = new Color(0.95f, 0.8f, 0.3f, 1f);
         private static readonly Color ValidColor = new Color(0.45f, 1f, 0.55f, 0.95f);
         private static readonly Color InvalidColor = new Color(1f, 0.42f, 0.42f, 0.95f);
         private static readonly Color ProductionFillColor =
@@ -20,6 +21,7 @@ namespace BagManagementBattler.Bag
         private ItemVisuals visuals;
         private SpriteRenderer[,] cellRenderers;
         private Transform itemRoot;
+        private readonly HashSet<Vector2Int> expansionPreview = new HashSet<Vector2Int>();
         private readonly Dictionary<Guid, ProductionFill> productionFills =
             new Dictionary<Guid, ProductionFill>();
 
@@ -177,9 +179,26 @@ namespace BagManagementBattler.Bag
             }
         }
 
+        /// <summary>Tints the locked cells an expansion offer would unlock; null or empty clears the tint.</summary>
+        public void ShowExpansionPreview(IReadOnlyList<Vector2Int> cells)
+        {
+            expansionPreview.Clear();
+            if (cells != null)
+            {
+                expansionPreview.UnionWith(cells);
+            }
+
+            ClearPlacementPreview();
+        }
+
         private Color BaseCellColor(Vector2Int cell)
         {
-            return manager.Grid.IsUnlocked(cell) ? CellColor : LockedCellColor;
+            if (manager.Grid.IsUnlocked(cell))
+            {
+                return CellColor;
+            }
+
+            return expansionPreview.Contains(cell) ? ExpansionPreviewColor : LockedCellColor;
         }
 
         private Vector3 CellCenter(Vector2Int cell)

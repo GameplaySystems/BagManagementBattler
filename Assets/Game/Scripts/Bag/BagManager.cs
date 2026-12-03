@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BagManagementBattler.Bag
@@ -35,7 +36,9 @@ namespace BagManagementBattler.Bag
             IsLocked = false;
         }
 
-        /// <summary>Empties the bag and the container (new run). Rejected while dragging.</summary>
+        /// <summary>
+        /// Empties the bag and the container and locks the expansions again (new run). Rejected while dragging.
+        /// </summary>
         public void Clear()
         {
             if (IsDragging)
@@ -55,8 +58,15 @@ namespace BagManagementBattler.Bag
                 }
             }
 
+            Grid.ResetUnlockedCells();
             Container.RemoveAll();
         }
+
+        /// <summary>Whether an expansion piece could be unlocked now: not while locked or dragging.</summary>
+        public bool CanUnlockCells(IReadOnlyList<Vector2Int> cells) => !IsLocked && !IsDragging && Grid.CanUnlock(cells);
+
+        /// <summary>Unlocks an expansion piece, all cells or none; false and unchanged otherwise.</summary>
+        public bool TryUnlockCells(IReadOnlyList<Vector2Int> cells) => CanUnlockCells(cells) && Grid.TryUnlock(cells);
 
         public bool BeginDrag(BagItemInstance item)
         {

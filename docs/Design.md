@@ -64,7 +64,7 @@ Top to bottom: battlefield → bag → preparation UI (shop row, expansion offer
 - Grid max size **5 columns × 7 rows** (rectangular, tunable in `BagGridDefinition`). Starting unlocked area **3 × 3** in the exact centre (columns 1–3, rows 2–4 of `DefaultBagGrid`). `BagGridDefinition.initiallyUnlockedCells` is the only source of unlocked cells; nothing assumes (0,0). Locked cells are drawn clearly darker and reject placement.
 - The bag grows in all directions within the grid.
 - Items have fixed footprints and never rotate.
-- Expansions unlock a piece of locked cells that shares an edge with unlocked cells. Piece shapes: **1×1, 1×2, 2×1, 1×3, 3×1**. Each preparation offers one expansion piece; price scales with cell count and rises with each purchase.
+- Expansions unlock a piece of locked cells that shares an edge with unlocked cells. Piece shapes: **1×1, 1×2, 2×1, 1×3, 3×1**. Each preparation offers one expansion piece (a new one on a retry too; none once the grid is full); its cells are tinted on the bag. Price is per cell: (4 + 2 × expansions bought this run) × cells (user decision, 2026-12-03).
 - The **container** is the unlimited scrollable list under the bag. It is safe storage during preparation; it is never wiped by rerolls. It is sold off at battle start (that is the pressure to commit).
 
 ### 1.5 Connection rule
@@ -126,7 +126,7 @@ These are starting targets, not live values. During development the config asset
 | Offer price L1 / L2 | 3 / 7 (L2 offers appear from wave 4) |
 | Reroll costs per wave | 1, 2, 3, 4, then 5 forever |
 | Sell value | 50% of buy price, rounded down |
-| Expansion prices | 4, 6, 8, 10, … (+2 each) |
+| Expansion prices | per cell: 4, 6, 8, 10, … (+2 per expansion bought), × piece cells |
 | Wave reward | 8 + wave number; boss waves +5 |
 | Loss consolation | 4 |
 | Base HP | 100 (testing value); enemies siege it with their normal weapon damage, cooldown and range |
@@ -255,12 +255,12 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 | Script | Kind | Responsibility | Status |
 |---|---|---|---|
 | `BagGridDefinition` | SO | max size, initially unlocked cells | done |
-| `BagGrid` | C# | occupancy, footprint validation, failure reason, unlock cells | done (unlock: planned) |
+| `BagGrid` | C# | occupancy, footprint validation, failure reason, atomic unlock (in bounds, locked, unique, touching the unlocked area); reset to the definition on a new run | done (unlock: M2-6) |
 | `PlacementFailureReason` | enum | OutOfBounds / Locked / Occupied | done |
 | `BagItemDefinition` | SO | type id, level, next level, role, footprint, visuals, weapon stats, hand pose | done (damage/cooldown/range/melee flag: next; buy price: M2-4) |
 | `BagItemInstance` | C# | instance id, current definition, location | done |
 | `ItemContainer` | C# | ordered loose items, insert-at-index rollback | done |
-| `BagManager` | C# | drag transactions, merge, replace, rollback; `Lock` (cancels and restores a drag in progress) / `Unlock`; `Clear` for a new run | done (lock, clear: M2-2) |
+| `BagManager` | C# | drag transactions, merge, replace, rollback; `Lock` (cancels and restores a drag in progress) / `Unlock`; `Clear` for a new run (also re-locks expansions); `TryUnlockCells` (rejected while locked or dragging) | done (lock, clear: M2-2; unlock: M2-6) |
 | `BagDragController` | MB | pointer/touch → drag requests | done |
 | `BagBoardView`, `ItemContainerView`, `ContainerSlotView` | MB | rendering, ghost, fills | done |
 | `ItemVisuals` | C# | the one item look: footprint size, footprint-shaped background (1×1, 1×2, 2×1) tinted with the item colour, art layers (soldier body + head, else visual parts); builds the UI version for container, drag ghost and shop; the bag draws the same background and parts as sprites | done (M2-5) |
@@ -302,16 +302,17 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 
 | Script | Kind | Responsibility | Status |
 |---|---|---|---|
-| `ShopDefinition` | SO | offer pools per wave band (`fromWave`, 1-based) + weights, offers per row, reroll cost list (last repeats; never falls), `Validate()`; expansion prices: M2-6 (buy price is on `BagItemDefinition`, sell percent on `RunDefinition`) | done (M2-5; expansion prices: M2-6) |
+| `ShopDefinition` | SO | offer pools per wave band (`fromWave`, 1-based) + weights, offers per row, reroll cost list (last repeats; never falls), `Validate()`; expansion cell price + step (buy price is on `BagItemDefinition`, sell percent on `RunDefinition`) | done (M2-5; expansion prices: M2-6) |
 | `Wallet` | C# | balance, CanAfford, Spend (false and unchanged when unaffordable; never negative), Grant, Reset (new run), `Changed`; owned by `GameFlowController` | done (M2-4) |
 | `Shop` | C# | current offers (bought slot empty), `Open(waveIndex)` (new offers every preparation) / `Close` (battle start), Buy (→ end of the container), Reroll (cost rises per reroll; `ResetRerollCost` on a won wave or new run, a retry keeps it); never touches the container otherwise; owned by `GameFlowController` | done (M2-5) |
-| `BagExpansionShop` | C# | expansion pieces + price; calls `BagGrid` unlock through `BagManager` | planned |
+| `BagExpansionShop` | C# | one random piece per preparation from the valid placements of 1×1, 1×2, 2×1, 1×3, 3×1; per-cell price rising per purchase (reset on a new run); `Open` / `Close` like `Shop`; buys through `BagManager.TryUnlockCells`; owned by `GameFlowController` | done (M2-6) |
 
 **UI / Presentation / Persistence**
 
 | Script | Responsibility | Status |
 |---|---|---|
 | `ShopView` | plain shop row at the top of the preparation canvas: offers drawn with `ItemVisuals` exactly like bag items at the bag's cell size, all scaled by one factor only when three would not fit the 900 px row; a price tag as wide as the footprint above each (red when unaffordable, item dimmed when not buyable, hidden once bought); clicking the item or tag buys; owns the Reroll button beside the Battle button | placeholder (M2-5) |
+| `BagExpansionView` | plain expansion row between the shop row and the Battle row: one button "Expand bag +N cells  Pg" (red price when unaffordable, hidden with no offer); tints the offered cells on `BagBoardView` | placeholder (M2-6) |
 | `HudView`, `ResultView`, `RunEndView`, `PauseView`, `SettingsView`, `MainMenuView`, `CreditsView`, `HintBannerView` | screens in 1.11 | planned |
 | `UnitFeedback` | hit flash (MaterialPropertyBlock, `SpriteFlash` material), knockback, DOTween death squash + fade; kills tweens on release | done (M1-2); death poof: polish backlog |
 | `PlayerBaseHealthBar` | MB | simple world-space base-health display above the tent | done (M1-3) |

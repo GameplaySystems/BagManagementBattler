@@ -38,3 +38,5 @@ MonoBehaviour:
   - 3
   - 4
   - 5
+  expansionCellPrice: 4
+  expansionCellPriceStep: 2

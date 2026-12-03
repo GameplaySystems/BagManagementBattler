@@ -94,9 +94,10 @@ namespace BagManagementBattler.Flow
             GameObject containerObject = new GameObject("Item Container View");
             containerObject.transform.SetParent(transform, false);
             ItemContainerView containerView = containerObject.AddComponent<ItemContainerView>();
-            // Canvas rows from the top: shop row (tag + 2 bag cells), Battle row, then the container panel.
+            // Canvas rows from the top: shop row (tag + 2 bag cells), expansion offer, Battle row, then the container panel.
             float bagCellCanvasPixels = cellSize / PreparationCanvasScale;
-            float buttonRowTop = ShopView.RowTop - ShopView.RowHeight(bagCellCanvasPixels) - RowSpacing;
+            float expansionRowTop = ShopView.RowTop - ShopView.RowHeight(bagCellCanvasPixels) - RowSpacing;
+            float buttonRowTop = expansionRowTop - BagExpansionView.RowHeight - RowSpacing;
             RectTransform preparationCanvas = CreatePreparationCanvas(-buttonRowTop + ButtonRowHeight + ContainerPanelHeight);
             containerView.Initialize(
                 container,
@@ -116,6 +117,8 @@ namespace BagManagementBattler.Flow
                 Flow.Shop, Flow.Wallet, itemVisuals, preparationCanvas, bagCellCanvasPixels, buttonRowTop);
             // A purchase appends to the container.
             Flow.Shop.Changed += containerView.Refresh;
+            flowViewObject.AddComponent<BagExpansionView>().Initialize(
+                Flow.Expansions, Flow.Wallet, bagView, preparationCanvas, expansionRowTop);
         }
 
         // World-space canvas under the bag for the preparation UI and container: it leaves the screen with the
