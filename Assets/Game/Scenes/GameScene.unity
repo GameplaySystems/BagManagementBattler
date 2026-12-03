@@ -590,8 +590,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 85dadcb21f254d09816e729ffa115175, type: 3}
   m_Name: 
   m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Flow.CameraDirector
-  preparationPosition: {x: 0, y: -4.935}
-  preparationSize: 3.3
+  preparationPosition: {x: 0, y: -5.546}
+  preparationSize: 3.72
   battlePosition: {x: 0, y: -0.7}
   battleSize: 5.5
   moveDuration: 0.6
@@ -641,13 +641,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Flow.GameSceneBootstrap
   gridDefinition: {fileID: 11400000, guid: 4686e60885bf4fe09b643c9cc797727c, type: 2}
   runDefinition: {fileID: 11400000, guid: 8a1d4e6f2b7c4d9e8f0a1b2c3d4e5f71, type: 2}
+  shopDefinition: {fileID: 11400000, guid: 11bc521ec45f84b6e9b333f1f4808664, type: 2}
   gridCellSprite: {fileID: 21300000, guid: 9a2d79b3420534f48a7ee35d8ba4e352, type: 3}
   itemBackground1x1: {fileID: 21300000, guid: 0b93d12cb8eeaca41879fbe253115845, type: 3}
   itemBackground1x2: {fileID: 21300000, guid: e549687aefd86f1448645ddb5de5caa4, type: 3}
   itemBackground2x1: {fileID: 21300000, guid: 88448fd6bc1de324fba52c75e354d2dc, type: 3}
   bagWorldOrigin: {x: -1.45, y: -6}
   cellSize: 0.58
-  preparationCanvasPosition: {x: 0, y: -6.25}
+  preparationCanvasPosition: {x: 0, y: -6.12}
   productionController: {fileID: 1074557425}
   friendlySpawner: {fileID: 1074557423}
   enemySpawner: {fileID: 2100000005}

@@ -21,7 +21,7 @@ namespace BagManagementBattler.Presentation
         private Button continueButton;
         private Button battleButton;
 
-        public void Initialize(GameFlowController configuredFlow, RectTransform preparationCanvas)
+        public void Initialize(GameFlowController configuredFlow, RectTransform preparationCanvas, float buttonRowTop)
         {
             flow = configuredFlow != null ? configuredFlow : throw new ArgumentNullException(nameof(configuredFlow));
             if (preparationCanvas == null)
@@ -29,7 +29,7 @@ namespace BagManagementBattler.Presentation
                 throw new ArgumentNullException(nameof(preparationCanvas));
             }
 
-            Build(preparationCanvas);
+            Build(preparationCanvas, buttonRowTop);
             flow.PhaseChanged += Refresh;
             flow.Run.Changed += Refresh;
             flow.Wallet.Changed += Refresh;
@@ -74,7 +74,7 @@ namespace BagManagementBattler.Presentation
             continueButton.gameObject.SetActive(flow.Phase == GamePhase.Result || flow.Phase == GamePhase.RunEnd);
         }
 
-        private void Build(RectTransform preparationCanvas)
+        private void Build(RectTransform preparationCanvas, float buttonRowTop)
         {
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             GameObject canvasObject = new GameObject("Flow Canvas");
@@ -91,11 +91,11 @@ namespace BagManagementBattler.Presentation
             statusText = CreateText("Status", canvasObject.transform, font, 40, new Vector2(0f, -40f));
             messageText = CreateText("Message", canvasObject.transform, font, 56, new Vector2(0f, -110f));
             continueButton = CreateButton("Flow Button", canvasObject.transform, font, new Vector2(0f, -180f), flow.Continue, out continueLabel);
-            // Top of the preparation canvas: between the bag and the container (Design 1.3a).
-            battleButton = CreateButton("Battle Button", preparationCanvas, font, new Vector2(0f, -24f), flow.RequestBattle, out Text battleLabel);
+            // Below the shop row, above the container (Design 1.3a); the shop's Reroll button sits on its right.
+            battleButton = CreateButton("Battle Button", preparationCanvas, font, new Vector2(0f, buttonRowTop), flow.RequestBattle, out Text battleLabel);
             battleLabel.text = "Battle";
-            // Left of the Battle button, above the container panel (which ends 156 px below the canvas top).
-            preparationGoldText = CreateText("Gold", preparationCanvas, font, 48, new Vector2(-310f, -24f));
+            // Left of the Battle button.
+            preparationGoldText = CreateText("Gold", preparationCanvas, font, 48, new Vector2(-310f, buttonRowTop));
             preparationGoldText.rectTransform.sizeDelta = new Vector2(260f, 100f);
             preparationGoldText.color = new Color(0.95f, 0.8f, 0.3f);
         }

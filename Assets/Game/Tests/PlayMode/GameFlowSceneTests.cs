@@ -2,11 +2,15 @@
 using System.Collections.Generic;
 using BagManagementBattler.Bag;
 using BagManagementBattler.Combat;
+using BagManagementBattler.Economy;
 using BagManagementBattler.Flow;
+using BagManagementBattler.Presentation;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace BagManagementBattler.Tests
 {
@@ -75,6 +79,124 @@ namespace BagManagementBattler.Tests
             yield return null;
             Assert.That(enemySpawner.ActiveCount, Is.Zero);
             Assert.That(friendlySpawner.ActiveCount, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator ShopRow_BuysIntoTheContainerView_GreysOutWhenPoor_AndClosesForBattle()
+        {
+            Shop shop = flow.Shop;
+            Assert.That(shop.IsOpen, Is.True, "the shop opens with the first preparation");
+            Assert.That(shop.Offers.Count, Is.EqualTo(3));
+            Assert.That(shop.Offers, Is.All.Not.Null);
+            int containerCount = bag.Container.Count;
+            int gold = flow.Wallet.Balance;
+            BagItemDefinition offer = shop.Offers[0];
+
+            Button offerButton = GameObject.Find("Shop Offer 0").GetComponent<Button>();
+            Click(offerButton.transform.Find("Item").GetChild(0).gameObject);
+            yield return null;
+
+            Assert.That(flow.Wallet.Balance, Is.EqualTo(gold - offer.BuyPrice));
+            Assert.That(bag.Container.Count, Is.EqualTo(containerCount + 1));
+            Assert.That(bag.Container.Items[containerCount].Definition, Is.SameAs(offer), "appended at the end");
+            Assert.That(
+                GameObject.Find("Item Container").GetComponentsInChildren<ContainerSlotView>().Length,
+                Is.EqualTo(containerCount + 1),
+                "the container view shows the purchase");
+            Assert.That(offerButton.gameObject.activeSelf, Is.False, "the bought slot is hidden");
+
+            flow.Wallet.Spend(flow.Wallet.Balance);
+            Button rerollButton = GameObject.Find("Shop Reroll").GetComponent<Button>();
+            Assert.That(rerollButton.interactable, Is.False, "out of money: reroll unavailable");
+            Assert.That(GameObject.Find("Shop Offer 1").GetComponent<Button>().interactable, Is.False);
+
+            flow.Wallet.Grant(100);
+            Assert.That(rerollButton.interactable, Is.True);
+            Click(GameObject.Find("Shop Offer 2").transform.Find("Price Tag").gameObject);
+            Assert.That(shop.Offers[2], Is.Null, "clicking the price tag buys too");
+            flow.RequestBattle();
+            Assert.That(shop.IsOpen, Is.False, "the shop closes at battle start");
+            Assert.That(rerollButton.interactable, Is.False);
+            Assert.That(shop.Buy(1), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ShopOffers_LookLikeTheirContainerItems_InFootprintProportions()
+        {
+            // Reroll until every item of the wave-1 pool has been offered, bought, and compared with its slot.
+            var pending = new HashSet<BagItemDefinition>();
+            foreach (ShopOffer pooled in flow.ShopDefinition.OffersForWave(0))
+            {
+                pending.Add(pooled.Item);
+            }
+
+            ShopView shopView = Object.FindFirstObjectByType<ShopView>();
+            Assert.That(shopView, Is.Not.Null);
+            flow.Wallet.Grant(1000);
+            for (int reroll = 0; reroll < 50 && pending.Count > 0; reroll++)
+            {
+                int rowWidthInCells = 0;
+                foreach (BagItemDefinition shown in flow.Shop.Offers)
+                {
+                    rowWidthInCells += ItemVisuals.FootprintSize(shown).x;
+                }
+
+                float bagCellPixels = bootstrap.CellSize / GameObject.Find("Preparation Canvas").transform.lossyScale.x;
+                bool fits = rowWidthInCells * bagCellPixels + 2f * ShopView.Gap <= ShopView.RowWidth;
+                Assert.That(shopView.CellPixels, fits ? Is.EqualTo(bagCellPixels).Within(1e-3f) : Is.LessThan(bagCellPixels), "bag scale whenever three offers fit");
+
+                for (int slot = 0; slot < flow.Shop.Offers.Count; slot++)
+                {
+                    BagItemDefinition offer = flow.Shop.Offers[slot];
+                    if (offer == null || !pending.Remove(offer))
+                    {
+                        continue;
+                    }
+
+                    // Last child: a replaced visual is destroyed only at the end of the frame.
+                    Transform shopItem = GameObject.Find($"Shop Offer {slot}").transform.Find("Item");
+                    RectTransform shopVisual = (RectTransform)shopItem.GetChild(shopItem.childCount - 1);
+                    Vector2 footprint = ItemVisuals.FootprintSize(offer);
+                    Assert.That(shopVisual.sizeDelta, Is.EqualTo(footprint * shopView.CellPixels), $"{offer.name} keeps its footprint proportions");
+                    // Same world size as in the bag, times the row's one shared scale (1 unless three would not fit).
+                    float rowScale = shopView.CellPixels / (bootstrap.CellSize / shopItem.lossyScale.x);
+                    Assert.That(rowScale, Is.LessThanOrEqualTo(1f + 1e-4f));
+                    var corners = new Vector3[4];
+                    shopVisual.GetWorldCorners(corners);
+                    Assert.That(corners[2].x - corners[0].x, Is.EqualTo(footprint.x * bootstrap.CellSize * rowScale).Within(1e-4f), $"{offer.name} at bag scale");
+                    Assert.That(corners[2].y - corners[0].y, Is.EqualTo(footprint.y * bootstrap.CellSize * rowScale).Within(1e-4f));
+                    string[] shopSprites = SpriteNames(shopVisual);
+
+                    Assert.That(flow.Shop.Buy(slot), Is.True);
+                    yield return null;
+                    ContainerSlotView[] slots = GameObject.Find("Item Container").GetComponentsInChildren<ContainerSlotView>();
+                    string[] containerSprites = SpriteNames(slots[slots.Length - 1].RectTransform);
+                    Assert.That(shopSprites, Is.EqualTo(containerSprites), $"{offer.name} looks the same in the shop and container");
+                    Assert.That(shopSprites.Length, Is.GreaterThan(1), $"{offer.name} shows its art, not just a background");
+                }
+
+                flow.Shop.Reroll();
+            }
+
+            Assert.That(pending, Is.Empty, "every pool item was offered");
+        }
+
+        private static void Click(GameObject target)
+        {
+            Assert.That(target, Is.Not.Null);
+            Assert.That(target.GetComponent<Graphic>().raycastTarget, Is.True, $"{target.name} takes clicks");
+            ExecuteEvents.ExecuteHierarchy(target, new PointerEventData(EventSystem.current), ExecuteEvents.pointerClickHandler);
+        }
+
+        private static string[] SpriteNames(RectTransform root)
+        {
+            var names = new List<string>();
+            foreach (Image image in root.GetComponentsInChildren<Image>())
+            {
+                names.Add(image.sprite != null ? image.sprite.name : "(none)");
+            }
+
+            return names.ToArray();
         }
 
         [UnityTest]
@@ -173,6 +295,8 @@ namespace BagManagementBattler.Tests
         {
             // Scripted win: the whole schedule runs and every enemy dies through its normal death path, but
             // the test does the killing so the result does not depend on content balance.
+            int firstRerollCost = flow.Shop.RerollCost;
+            Assert.That(flow.Shop.Reroll(), Is.True);
             int expectedGold = flow.Wallet.Balance + ContainerSellValue() + flow.RunDefinition.WaveReward(0);
             Time.timeScale = TestTimeScale;
             flow.RequestBattle();
@@ -203,6 +327,8 @@ namespace BagManagementBattler.Tests
 
             flow.Continue();
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Preparation));
+            Assert.That(flow.Shop.IsOpen, Is.True);
+            Assert.That(flow.Shop.RerollCost, Is.EqualTo(firstRerollCost), "a won wave resets the reroll cost");
             Assert.That(bag.IsLocked, Is.True, "bag input stays blocked during the camera move");
             yield return WaitForCamera();
             AssertCameraAt(cameraDirector.PreparationPosition, cameraDirector.PreparationSize);
@@ -232,6 +358,8 @@ namespace BagManagementBattler.Tests
             }
 
             Assert.That(weapons, Is.Not.Empty);
+            Assert.That(flow.Shop.Reroll(), Is.True);
+            int raisedRerollCost = flow.Shop.RerollCost;
             int expectedGold = flow.Wallet.Balance + ContainerSellValue() + flow.RunDefinition.LossConsolation;
             Time.timeScale = TestTimeScale;
             flow.RequestBattle();
@@ -252,6 +380,7 @@ namespace BagManagementBattler.Tests
 
             flow.Continue();
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Preparation));
+            Assert.That(flow.Shop.RerollCost, Is.EqualTo(raisedRerollCost), "a retry keeps the wave's reroll cost");
             flow.RequestBattle();
             yield return WaitForCamera();
             Assert.That(waveRunner.IsRunning, Is.True, "the same wave is retried");

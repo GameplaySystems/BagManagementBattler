@@ -62,7 +62,7 @@ namespace BagManagementBattler.Tests
             Assert.That(PreparationView.center.x, Is.EqualTo(grid.center.x).Within(0.01f), "centred on screen in preparation");
             Assert.That(BattleView.center.x, Is.EqualTo(grid.center.x).Within(0.01f), "centred on screen in battle");
             float share = grid.width / PreparationView.width;
-            Assert.That(share, Is.InRange(0.75f, 0.80f), "5 columns use 75–80% of the preparation width");
+            Assert.That(share, Is.InRange(0.65f, 0.80f), "5 columns use 65–80% of the preparation width");
         }
 
         [Test]
@@ -103,6 +103,28 @@ namespace BagManagementBattler.Tests
             AssertContains(view, grid, "grid");
             AssertContains(view, battleButton, "Battle button");
             AssertContains(view, container, "container");
+            for (int slot = 0; slot < bootstrap.Flow.Shop.Offers.Count; slot++)
+            {
+                AssertContains(view, WorldRect($"Shop Offer {slot}"), $"shop offer {slot}");
+            }
+
+            AssertContains(view, WorldRect("Shop Reroll"), "reroll button");
+        }
+
+        [Test]
+        public void ShopRow_SitsBetweenTheGridAndTheBattleButton_AndRerollSitsBesideBattle()
+        {
+            for (int slot = 0; slot < bootstrap.Flow.Shop.Offers.Count; slot++)
+            {
+                Rect offer = WorldRect($"Shop Offer {slot}");
+                Assert.That(offer.yMax, Is.LessThan(grid.yMin), $"offer {slot} below the grid");
+                Assert.That(offer.yMin, Is.GreaterThan(battleButton.yMax), $"offer {slot} above the Battle button");
+            }
+
+            Rect reroll = WorldRect("Shop Reroll");
+            Assert.That(reroll.Overlaps(battleButton), Is.False);
+            Assert.That(reroll.xMin, Is.GreaterThan(battleButton.xMax), "reroll right of the Battle button");
+            Assert.That(reroll.yMax, Is.EqualTo(battleButton.yMax).Within(0.001f), "one row");
         }
 
         [Test]

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using BagManagementBattler.Combat;
 using UnityEngine;
 
 namespace BagManagementBattler.Bag
@@ -18,9 +17,7 @@ namespace BagManagementBattler.Bag
         private BagManager manager;
         private Vector2 worldOrigin;
         private float cellSize;
-        private Sprite itemBackground1x1;
-        private Sprite itemBackground1x2;
-        private Sprite itemBackground2x1;
+        private ItemVisuals visuals;
         private SpriteRenderer[,] cellRenderers;
         private Transform itemRoot;
         private readonly Dictionary<Guid, ProductionFill> productionFills =
@@ -31,16 +28,12 @@ namespace BagManagementBattler.Bag
             Vector2 worldOrigin,
             float cellSize,
             Sprite cellSprite,
-            Sprite itemBackground1x1,
-            Sprite itemBackground1x2,
-            Sprite itemBackground2x1)
+            ItemVisuals visuals)
         {
             this.manager = manager ?? throw new ArgumentNullException(nameof(manager));
             this.worldOrigin = worldOrigin;
             this.cellSize = cellSize;
-            this.itemBackground1x1 = itemBackground1x1;
-            this.itemBackground1x2 = itemBackground1x2;
-            this.itemBackground2x1 = itemBackground2x1;
+            this.visuals = visuals ?? throw new ArgumentNullException(nameof(visuals));
 
             transform.position = Vector3.zero;
             cellRenderers = new SpriteRenderer[manager.Grid.Width, manager.Grid.Height];
@@ -220,7 +213,7 @@ namespace BagManagementBattler.Bag
             GameObject backgroundObject = new GameObject("Background");
             backgroundObject.transform.SetParent(itemObject.transform, false);
             SpriteRenderer background = backgroundObject.AddComponent<SpriteRenderer>();
-            Sprite backgroundSprite = SelectBackground(width, height);
+            Sprite backgroundSprite = visuals.Background(item.Definition);
             background.sprite = backgroundSprite;
             background.color = item.Definition.ItemColor;
             background.sortingLayerName = BagSortingLayer;
@@ -249,67 +242,20 @@ namespace BagManagementBattler.Bag
                     new ProductionFill(fillRenderer, fillSize));
             }
 
-            int partIndex = 0;
-            if (item.Definition.Role == BagItemRole.Soldier &&
-                item.Definition.UnitDefinition != null)
+            List<ItemVisualPart> parts = ItemVisuals.Parts(item.Definition);
+            for (int index = 0; index < parts.Count; index++)
             {
-                UnitDefinition unit = item.Definition.UnitDefinition;
-                partIndex = CreateItemVisualPart(
-                    itemObject.transform,
-                    unit.BodySprite,
-                    UnitVisualLayout.BodyPositionInCells,
-                    UnitVisualLayout.ScaleInCells,
-                    partIndex,
-                    22);
-                partIndex = CreateItemVisualPart(
-                    itemObject.transform,
-                    unit.HeadSprite,
-                    UnitVisualLayout.HeadPositionInCells,
-                    UnitVisualLayout.ScaleInCells,
-                    partIndex,
-                    23);
-            }
-            else
-            {
-                foreach (BagItemVisualPart part in item.Definition.VisualParts)
-                {
-                    partIndex = CreateItemVisualPart(
-                        itemObject.transform,
-                        part.Sprite,
-                        part.LocalPositionInCells,
-                        part.ScaleInCells,
-                        partIndex,
-                        22);
-                }
-            }
-        }
+                GameObject partObject = new GameObject($"Visual {index}");
+                partObject.transform.SetParent(itemObject.transform, false);
+                partObject.transform.localPosition = (Vector3)(parts[index].PositionInCells * cellSize) + new Vector3(0f, 0f, -0.01f);
+                partObject.transform.localScale = Vector3.one * parts[index].ScaleInCells * cellSize;
 
-        private int CreateItemVisualPart(
-            Transform parent,
-            Sprite sprite,
-            Vector2 positionInCells,
-            float scaleInCells,
-            int partIndex,
-            int sortingOrder)
-        {
-            if (sprite == null)
-            {
-                return partIndex;
+                SpriteRenderer partRenderer = partObject.AddComponent<SpriteRenderer>();
+                partRenderer.sprite = parts[index].Sprite;
+                partRenderer.sortingLayerName = BagSortingLayer;
+                // Back to front above the production fill (21), as in the container's image order.
+                partRenderer.sortingOrder = 22 + index;
             }
-
-            GameObject partObject = new GameObject($"Visual {partIndex++}");
-            partObject.transform.SetParent(parent, false);
-            partObject.transform.localPosition = new Vector3(
-                positionInCells.x * cellSize,
-                positionInCells.y * cellSize,
-                -0.01f);
-            partObject.transform.localScale = Vector3.one * scaleInCells * cellSize;
-
-            SpriteRenderer partRenderer = partObject.AddComponent<SpriteRenderer>();
-            partRenderer.sprite = sprite;
-            partRenderer.sortingLayerName = BagSortingLayer;
-            partRenderer.sortingOrder = sortingOrder;
-            return partIndex;
         }
 
         private sealed class ProductionFill
@@ -334,21 +280,6 @@ namespace BagManagementBattler.Bag
                     -0.01f);
                 renderer.enabled = progress > 0f;
             }
-        }
-
-        private Sprite SelectBackground(int width, int height)
-        {
-            if (width == 1 && height == 2 && itemBackground1x2 != null)
-            {
-                return itemBackground1x2;
-            }
-
-            if (width == 2 && height == 1 && itemBackground2x1 != null)
-            {
-                return itemBackground2x1;
-            }
-
-            return itemBackground1x1;
         }
 
         private static void FitSpriteToSize(Transform target, Sprite sprite, Vector2 targetSize)

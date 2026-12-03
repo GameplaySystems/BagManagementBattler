@@ -46,16 +46,16 @@ If a feature does not make that sentence clearer or more interesting, it is out.
 
 ### 1.3a Portrait layout
 
-Top to bottom: battlefield → bag → preparation UI (shop row, reroll, expansion offer, Battle button) → container.
+Top to bottom: battlefield → bag → preparation UI (shop row, expansion offer, then Gold · Battle · Reroll) → container.
 - **Preparation:** the camera sits lower and closer, framing the bag, the preparation UI and the container.
 - **Battle:** the camera moves up until its bottom edge sits slightly below the bag, so the field and the bag (with its fills) are visible, and the preparation UI and container leave the screen with the camera move.
 - The preparation UI and the container live in a world-space Canvas under the bag, so they move with the world. The battle HUD (base health, wave, gold) is screen-space.
 - Buying is click-to-buy: the item goes to the end of the container. Dragging straight from the shop into the bag is a possible M4 addition, not M2.
 - **Layout rules** (540×960 portrait; values are plain Inspector fields: bootstrap `bagWorldOrigin`, `cellSize`, `preparationCanvasPosition`; `CameraDirector` poses. `GameSceneLayoutTests` checks every rule against `GameScene`):
-  1. The grid is centred on x = 0, and both camera poses are centred on it too (the grid is in the middle of the screen in both views); the full 5-column grid uses 75–80% of the preparation view's width.
+  1. The grid is centred on x = 0, and both camera poses are centred on it too (the grid is in the middle of the screen in both views); the full 5-column grid uses 65–80% of the preparation view's width.
   2. The whole 7-row grid sits below the road (art row 675 of 1024) with at least 0.2 margin; it never overlaps the road.
   3. Battle view: bottom edge 0.2 below the grid's bottom edge; its width covers the road from the whole base tent, and the enemy spawn point sits just (< 0.3) outside its right edge. The battlefield (tent x −2.12, enemy spawn point x 3.2) sits so this holds with the camera at x = 0.
-  4. Below the grid, with spacing: the preparation UI (Battle button), then the container. The container is fully outside the battle view.
+  4. Below the grid, with spacing: the preparation UI (shop row, then gold, the Battle button and the Reroll button in one row), then the container. The container is fully outside the battle view. Shop offers are drawn at the bag's cell size (scaled together only when three would not fit the row width), so the preparation view is zoomed out further than the bag alone needs.
   5. Preparation view frames the grid, preparation UI and container with a small margin.
   6. No empty background in either view. Not met yet: both views reach below the battlefield image (bottom y −5.12); the user is providing taller art. Its layout test is ignored until then.
 
@@ -263,6 +263,7 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 | `BagManager` | C# | drag transactions, merge, replace, rollback; `Lock` (cancels and restores a drag in progress) / `Unlock`; `Clear` for a new run | done (lock, clear: M2-2) |
 | `BagDragController` | MB | pointer/touch → drag requests | done |
 | `BagBoardView`, `ItemContainerView`, `ContainerSlotView` | MB | rendering, ghost, fills | done |
+| `ItemVisuals` | C# | the one item look: footprint size, footprint-shaped background (1×1, 1×2, 2×1) tinted with the item colour, art layers (soldier body + head, else visual parts); builds the UI version for container, drag ghost and shop; the bag draws the same background and parts as sprites | done (M2-5) |
 | `BagProductionSession` | C# | adjacency resolve, timers, emits requests | done |
 | `ProductionRequest`, `WeaponProductionProgress` | value | request snapshot / read-only progress | done |
 | `BagProductionProgressView` | MB | fill display | done |
@@ -295,22 +296,23 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 | `GameFlowController` | MB | phase machine, one state object per phase (Preparation, Battle, Result, RunEnd; Menu and ToBattle later); ordered battle start/end; creates a `BattleOutcome` per battle and resolves it in `LateUpdate`; duplicate battle starts ignored | done (M2-2) |
 | `BattleStats` | C# | per-battle counters for the result screen | planned |
 | `CameraDirector` | MB | on the main camera: DOTween position + ortho size between the preparation and battle views; a new move replaces the old one (its callback never runs); `SnapToPreparation` at scene start | done (M2-3) |
-| `GameSceneBootstrap` | MB | single composition root: builds the bag owners, flow, views and drag input and the world-space preparation canvas under the bag; initializes production and the wave runner; snaps the camera to Preparation | done (M2-2) |
+| `GameSceneBootstrap` | MB | single composition root (serialized run, grid and shop definitions): builds the bag owners, flow, views and drag input and the world-space preparation canvas under the bag; initializes production and the wave runner; snaps the camera to Preparation | done (M2-2) |
 
 **Economy** (`Scripts/Economy/`)
 
 | Script | Kind | Responsibility | Status |
 |---|---|---|---|
-| `ShopDefinition` | SO | offer pools per wave band + weights, reroll cost list, expansion prices (buy price is on `BagItemDefinition`, sell percent on `RunDefinition`) | planned |
+| `ShopDefinition` | SO | offer pools per wave band (`fromWave`, 1-based) + weights, offers per row, reroll cost list (last repeats; never falls), `Validate()`; expansion prices: M2-6 (buy price is on `BagItemDefinition`, sell percent on `RunDefinition`) | done (M2-5; expansion prices: M2-6) |
 | `Wallet` | C# | balance, CanAfford, Spend (false and unchanged when unaffordable; never negative), Grant, Reset (new run), `Changed`; owned by `GameFlowController` | done (M2-4) |
-| `Shop` | C# | current offers, Buy (→ container), Reroll; never touches the container otherwise | planned |
+| `Shop` | C# | current offers (bought slot empty), `Open(waveIndex)` (new offers every preparation) / `Close` (battle start), Buy (→ end of the container), Reroll (cost rises per reroll; `ResetRerollCost` on a won wave or new run, a retry keeps it); never touches the container otherwise; owned by `GameFlowController` | done (M2-5) |
 | `BagExpansionShop` | C# | expansion pieces + price; calls `BagGrid` unlock through `BagManager` | planned |
 
 **UI / Presentation / Persistence**
 
 | Script | Responsibility | Status |
 |---|---|---|
-| `ShopView`, `HudView`, `ResultView`, `RunEndView`, `PauseView`, `SettingsView`, `MainMenuView`, `CreditsView`, `HintBannerView` | screens in 1.11 | planned |
+| `ShopView` | plain shop row at the top of the preparation canvas: offers drawn with `ItemVisuals` exactly like bag items at the bag's cell size, all scaled by one factor only when three would not fit the 900 px row; a price tag as wide as the footprint above each (red when unaffordable, item dimmed when not buyable, hidden once bought); clicking the item or tag buys; owns the Reroll button beside the Battle button | placeholder (M2-5) |
+| `HudView`, `ResultView`, `RunEndView`, `PauseView`, `SettingsView`, `MainMenuView`, `CreditsView`, `HintBannerView` | screens in 1.11 | planned |
 | `UnitFeedback` | hit flash (MaterialPropertyBlock, `SpriteFlash` material), knockback, DOTween death squash + fade; kills tweens on release | done (M1-2); death poof: polish backlog |
 | `PlayerBaseHealthBar` | MB | simple world-space base-health display above the tent | done (M1-3) |
 | `GameFlowView` | placeholder: screen-space wave/lives/best/gold line, gold text beside the Battle button, result or run-end message and Continue/New run button; the Battle button in the world-space preparation canvas; splits into `HudView`/`ResultView`/`RunEndView` later | placeholder (M2-2) |
@@ -319,7 +321,7 @@ Namespaces: `BagManagementBattler.Bag`, `.Combat`, `.Flow`, `.Economy`, `.UI`, `
 
 ### 3.5 Key flows
 
-**Battle start** (`GameFlowController`, only from Preparation; other requests ignored): lock `BagManager` (a drag in progress is cancelled and restored) → `Shop` closes → sell every container item for `RunDefinition.SellValue` into the `Wallet` (the container ends empty) → new `BattleOutcome`, subscribed to `WaveRunner.WaveCleared` and `PlayerBase.Depleted` → `CameraDirector.MoveToBattle` → on complete: `BagProductionController.BeginProduction()` (adjacency resolves from the locked bag, timers at zero) + `WaveRunner.Begin(wave)`. The bag unlocks only when the camera move back to Preparation completes; a callback whose phase is no longer current does nothing. (No shop yet.)
+**Battle start** (`GameFlowController`, only from Preparation; other requests ignored): lock `BagManager` (a drag in progress is cancelled and restored) → `Shop.Close()` → sell every container item for `RunDefinition.SellValue` into the `Wallet` (the container ends empty) → new `BattleOutcome`, subscribed to `WaveRunner.WaveCleared` and `PlayerBase.Depleted` → `CameraDirector.MoveToBattle` → on complete: `BagProductionController.BeginProduction()` (adjacency resolves from the locked bag, timers at zero) + `WaveRunner.Begin(wave)`. The bag unlocks only when the camera move back to Preparation completes; a callback whose phase is no longer current does nothing.
 
 **Production → unit**: `BagProductionSession.Tick` → `ProductionRequest` → `BagProductionController` → friendly `UnitSpawner.Spawn(loadout)` → `CombatUnit.Initialize`.
 

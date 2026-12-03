@@ -1,5 +1,6 @@
 using BagManagementBattler.Bag;
 using BagManagementBattler.Combat;
+using BagManagementBattler.Economy;
 using BagManagementBattler.Presentation;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,6 +10,12 @@ namespace BagManagementBattler.Flow
     /// <summary>The scene's composition root: builds the plain C# owners, views and flow, and wires them.</summary>
     public sealed class GameSceneBootstrap : MonoBehaviour
     {
+        private const float PreparationCanvasScale = 0.004f;
+        private const float RowSpacing = 16f;
+        private const float ButtonRowHeight = 100f;
+        // ItemContainerView panel: 24 px bottom margin + 240 px panel + 32 px gap above it.
+        private const float ContainerPanelHeight = 296f;
+
         public BagManager Manager { get; private set; }
         public GameFlowController Flow { get; private set; }
         public Vector2 BagWorldOrigin => bagWorldOrigin;
@@ -17,6 +24,7 @@ namespace BagManagementBattler.Flow
         [Header("Runtime Definitions")]
         [SerializeField] private BagGridDefinition gridDefinition;
         [SerializeField] private RunDefinition runDefinition;
+        [SerializeField] private ShopDefinition shopDefinition;
 
         [Header("Bag Presentation")]
         [SerializeField] private Sprite gridCellSprite;
@@ -25,8 +33,8 @@ namespace BagManagementBattler.Flow
         [SerializeField] private Sprite itemBackground2x1;
         [SerializeField] private Vector2 bagWorldOrigin = new Vector2(-1.45f, -6f);
         [SerializeField] private float cellSize = 0.58f;
-        [Tooltip("World position of the preparation canvas top centre (Battle button, then the container).")]
-        [SerializeField] private Vector2 preparationCanvasPosition = new Vector2(0f, -6.25f);
+        [Tooltip("World position of the preparation canvas top centre (shop row, Battle button, then the container).")]
+        [SerializeField] private Vector2 preparationCanvasPosition = new Vector2(0f, -6.12f);
 
         [Header("Battle")]
         [SerializeField] private BagProductionController productionController;
@@ -64,8 +72,11 @@ namespace BagManagementBattler.Flow
                 enemySpawner,
                 playerBase,
                 runDefinition,
+                shopDefinition,
                 cameraDirector);
 
+            // One item look for the bag, container, drag ghost and shop.
+            ItemVisuals itemVisuals = new ItemVisuals(itemBackground1x1, itemBackground1x2, itemBackground2x1);
             GameObject bagObject = new GameObject("Bag Board");
             bagObject.transform.SetParent(transform, false);
             BagBoardView bagView = bagObject.AddComponent<BagBoardView>();
@@ -74,9 +85,7 @@ namespace BagManagementBattler.Flow
                 bagWorldOrigin,
                 cellSize,
                 gridCellSprite,
-                itemBackground1x1,
-                itemBackground1x2,
-                itemBackground2x1);
+                itemVisuals);
 
             BagProductionProgressView progressView =
                 bagObject.AddComponent<BagProductionProgressView>();
@@ -85,12 +94,13 @@ namespace BagManagementBattler.Flow
             GameObject containerObject = new GameObject("Item Container View");
             containerObject.transform.SetParent(transform, false);
             ItemContainerView containerView = containerObject.AddComponent<ItemContainerView>();
-            RectTransform preparationCanvas = CreatePreparationCanvas();
+            // Canvas rows from the top: shop row (tag + 2 bag cells), Battle row, then the container panel.
+            float bagCellCanvasPixels = cellSize / PreparationCanvasScale;
+            float buttonRowTop = ShopView.RowTop - ShopView.RowHeight(bagCellCanvasPixels) - RowSpacing;
+            RectTransform preparationCanvas = CreatePreparationCanvas(-buttonRowTop + ButtonRowHeight + ContainerPanelHeight);
             containerView.Initialize(
                 container,
-                itemBackground1x1,
-                itemBackground1x2,
-                itemBackground2x1,
+                itemVisuals,
                 preparationCanvas,
                 Camera.main);
 
@@ -101,12 +111,16 @@ namespace BagManagementBattler.Flow
 
             GameObject flowViewObject = new GameObject("Game Flow View");
             flowViewObject.transform.SetParent(transform, false);
-            flowViewObject.AddComponent<GameFlowView>().Initialize(Flow, preparationCanvas);
+            flowViewObject.AddComponent<GameFlowView>().Initialize(Flow, preparationCanvas, buttonRowTop);
+            flowViewObject.AddComponent<ShopView>().Initialize(
+                Flow.Shop, Flow.Wallet, itemVisuals, preparationCanvas, bagCellCanvasPixels, buttonRowTop);
+            // A purchase appends to the container.
+            Flow.Shop.Changed += containerView.Refresh;
         }
 
         // World-space canvas under the bag for the preparation UI and container: it leaves the screen with the
-        // battle camera move. 900 x 420 canvas pixels at 0.004 world units each.
-        private RectTransform CreatePreparationCanvas()
+        // battle camera move. 900 canvas pixels wide at 0.004 world units each.
+        private RectTransform CreatePreparationCanvas(float height)
         {
             GameObject canvasObject = new GameObject("Preparation Canvas", typeof(RectTransform));
             canvasObject.transform.SetParent(transform, false);
@@ -116,9 +130,9 @@ namespace BagManagementBattler.Flow
             canvas.sortingLayerName = "UI";
             canvasObject.AddComponent<GraphicRaycaster>();
             RectTransform rect = (RectTransform)canvasObject.transform;
-            rect.sizeDelta = new Vector2(900f, 420f);
+            rect.sizeDelta = new Vector2(ShopView.RowWidth, height);
             rect.pivot = new Vector2(0.5f, 1f);
-            rect.localScale = Vector3.one * 0.004f;
+            rect.localScale = Vector3.one * PreparationCanvasScale;
             rect.position = preparationCanvasPosition;
             return rect;
         }
@@ -127,6 +141,7 @@ namespace BagManagementBattler.Flow
         {
             bool valid = gridDefinition != null &&
                          runDefinition != null &&
+                         shopDefinition != null &&
                          gridCellSprite != null &&
                          itemBackground1x1 != null &&
                          itemBackground1x2 != null &&

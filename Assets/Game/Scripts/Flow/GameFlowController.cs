@@ -27,6 +27,7 @@ namespace BagManagementBattler.Flow
         private UnitSpawner enemySpawner;
         private PlayerBase playerBase;
         private RunDefinition runDefinition;
+        private ShopDefinition shopDefinition;
         private CameraDirector cameraDirector;
 
         private IGamePhase current;
@@ -39,7 +40,9 @@ namespace BagManagementBattler.Flow
 
         public RunState Run { get; private set; }
         public Wallet Wallet { get; private set; }
+        public Shop Shop { get; private set; }
         public RunDefinition RunDefinition => runDefinition;
+        public ShopDefinition ShopDefinition => shopDefinition;
         public GamePhase Phase => current.Id;
         public BattleResult LastResult { get; private set; }
         public bool IsInitialized => current != null;
@@ -52,6 +55,7 @@ namespace BagManagementBattler.Flow
             UnitSpawner configuredEnemySpawner,
             PlayerBase configuredPlayerBase,
             RunDefinition configuredRun,
+            ShopDefinition configuredShop,
             CameraDirector configuredCamera)
         {
             if (IsInitialized)
@@ -66,11 +70,13 @@ namespace BagManagementBattler.Flow
             enemySpawner = configuredEnemySpawner != null ? configuredEnemySpawner : throw new ArgumentNullException(nameof(configuredEnemySpawner));
             playerBase = configuredPlayerBase != null ? configuredPlayerBase : throw new ArgumentNullException(nameof(configuredPlayerBase));
             runDefinition = configuredRun != null ? configuredRun : throw new ArgumentNullException(nameof(configuredRun));
+            shopDefinition = configuredShop != null ? configuredShop : throw new ArgumentNullException(nameof(configuredShop));
             cameraDirector = configuredCamera != null ? configuredCamera : throw new ArgumentNullException(nameof(configuredCamera));
             runDefinition.Validate();
 
             Run = new RunState(runDefinition.Waves.Count, runDefinition.Lives);
             Wallet = new Wallet(runDefinition.StartingGold);
+            Shop = new Shop(shopDefinition, Wallet, bag.Container, new System.Random());
             preparation = new PreparationPhase(this);
             battle = new BattlePhase(this);
             result = new ResultPhase();
@@ -105,6 +111,7 @@ namespace BagManagementBattler.Flow
             {
                 Run.StartNewRun();
                 Wallet.Reset(runDefinition.StartingGold);
+                Shop.ResetRerollCost();
                 runDefinition.ApplyStartingItems(bag);
                 ChangePhase(preparation);
             }
@@ -136,14 +143,20 @@ namespace BagManagementBattler.Flow
             }
 
             public GamePhase Id => GamePhase.Preparation;
-            // The bag stays locked (from the battle) until the camera has arrived.
-            public void Enter() => flow.cameraDirector.MoveToPreparation(() =>
+
+            public void Enter()
             {
-                if (flow.current == this)
+                // New offers every preparation, including the retry after a loss.
+                flow.Shop.Open(flow.Run.WaveIndex);
+                // The bag stays locked (from the battle) until the camera has arrived.
+                flow.cameraDirector.MoveToPreparation(() =>
                 {
-                    flow.bag.Unlock();
-                }
-            });
+                    if (flow.current == this)
+                    {
+                        flow.bag.Unlock();
+                    }
+                });
+            }
 
             public void Tick() { }
             public void Exit() { }
@@ -165,6 +178,7 @@ namespace BagManagementBattler.Flow
             {
                 // Lock first: a cancelled container drag goes back to the container and is sold with it.
                 flow.bag.Lock();
+                flow.Shop.Close();
                 foreach (BagItemInstance item in flow.bag.Container.RemoveAll())
                 {
                     flow.Wallet.Grant(flow.runDefinition.SellValue(item.Definition));
@@ -211,6 +225,7 @@ namespace BagManagementBattler.Flow
                 {
                     flow.Wallet.Grant(flow.runDefinition.WaveReward(flow.Run.WaveIndex));
                     flow.Run.RecordWin();
+                    flow.Shop.ResetRerollCost();
                 }
                 else
                 {

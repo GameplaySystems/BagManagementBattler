@@ -24,13 +24,17 @@
 ## Now
 
 - **Milestone:** M2 Loop (planned Nov 29 – Dec 4; started early on Nov 24)
-- **Current task:** M2-5 — shop (Queue #1)
+- **Current task:** M2-6 — bag expansion (Queue #1)
 - **Status:** not started
-- **Owner:** —
+- **Owner:** Claude
 - **Last updated:** 2026-12-03 by Claude
 
 ## Handoff notes
 
+- 2026-12-03 Claude: M2-5 closed after the user's scene check (moved to Done log), committed and pushed. M2-6 promoted, not started. Last results: EditMode 91/91, PlayMode 52 passed + 1 ignored (background coverage).
+- 2026-12-03 Claude: `e53c693` pushed. M2-5 implemented, **uncommitted** (user asked to wait for the scene check). New: `Economy/ShopDefinition.cs`, `Economy/Shop.cs`, `Presentation/ShopView.cs` (+ hand-written metas), `Configs/PlaceholderShop.asset` (band from wave 1: soldier/crowbar/rifle; band from wave 4 adds `CrowbarLevel2`; rerolls 1–5), `Tests/EditMode/ShopTests.cs`. Changed: `GameFlowController` (owns `Shop`: `Open` on Preparation enter, `Close` at battle start after the lock, `ResetRerollCost` on win and new run), `GameSceneBootstrap` (serialized `shopDefinition`, `ShopView`, container view refreshes on `Shop.Changed`, preparation canvas 900×576), `GameFlowView` (Battle button + gold moved down to −180 px under the shop row), `GameScene` (`shopDefinition` reference; preparation camera pose y −5.199, size 3.38 so the taller canvas fits; grid share 76%), `GameFlowSceneTests` (shop row test; reroll reset on win, kept on retry), `GameSceneLayoutTests` (shop row placement + framed).
+  - User follow-up (same session): shop offers must look exactly like container/bag items. New `Bag/ItemVisuals.cs` is the one item look (footprint size, footprint background, art parts; UI builder). `ItemContainerView` (slots + drag ghost), `ShopView` (56 px cells, footprint proportions, price below, dimmed when not buyable) and `BagBoardView` (background + parts; part sorting now 22 + index) all use it; the separate shop icon path is gone. `BagBoardView`/`ItemContainerView.Initialize` take `ItemVisuals` instead of three sprites. New tests: `ItemVisualsTests` (EditMode, real assets), `GameFlowSceneTests.ShopOffers_LookLikeTheirContainerItems_InFootprintProportions`. Results: EditMode 89/89; PlayMode full 52 passed + 1 ignored (background coverage, unchanged). Superseded by the redesign below.
+  - User follow-up 2 (shop row redesign): no slot backgrounds; offers drawn at the bag's cell size (145 canvas px), all scaled by one factor only when three would not fit the 900 px row (`ShopView.CellPixelsFor`); a price tag as wide as the footprint above each (red price when unaffordable, item dimmed when not buyable); clicking the item or its tag buys. `ShopView` now builds the Reroll button right of the Battle button. Row height = tag + 2 bag cells, so the user chose to zoom out: bootstrap computes the canvas rows (now 900×758), `preparationCanvasPosition` y −6.12, preparation camera y −5.546 size 3.72, grid share ~69%; Design §1.3a rule 1 relaxed to 65–80% (user's decision), rule 4 updated. `GameFlowView.Initialize`/`ShopView.Initialize` take the button row top. Tests: new `ShopViewLayoutTests` (EditMode); `GameFlowSceneTests` clicks the item and the price tag through the event hierarchy and checks offers against the bag's world cell size; `GameSceneLayoutTests` checks all three offers framed and reroll beside Battle. Results: EditMode 91/91; PlayMode full 52 passed + 1 ignored (background coverage). Next: user scene check (buy, reroll, run out of money, offers look like bag items), then commit, push and close.
 - 2026-12-03 Claude: M2-4 closed after the user's scene check (moved to Done log). M2-5 promoted, not started. Notes for M2-5: buy price is `BagItemDefinition.BuyPrice` and the sell percent is on `RunDefinition` (Design §3.4), so `ShopDefinition` holds neither; `Wallet` is `GameFlowController.Wallet`, and `Spend` has no game caller yet. Last results: EditMode 79/79, PlayMode 49 passed + 1 ignored (background coverage).
 
 ## Found, not fixed
@@ -46,15 +50,11 @@
 
 Every M2 task ends in something the user can play or see. UI in M2 is plain but built as the real view scripts (`Design.md` §3.4), so M4 restyles instead of replacing. Rules: `Design.md` §1.2, §1.3, §1.3a, §1.4, §1.10, §1.11, §3.5.
 
-1. **M2-5 — shop**
-   - **Scope:** `ShopDefinition` (offer pools per wave band with weights, reroll cost list, offers per row) and `Shop` (current offers, `Buy` → item to the end of the container, `Reroll` at a rising cost that resets each wave; never touches the container otherwise). Click-to-buy. `ShopView` row with price and an unaffordable state. New offers every preparation.
-   - **Tests:** buy deducts and appends to the container; can't buy unaffordable; reroll cost sequence and per-wave reset; offers only from the current wave band's pool.
-   - **Check:** buy, reroll, run out of money.
-2. **M2-6 — bag expansion**
+1. **M2-6 — bag expansion**
    - **Scope:** `BagGrid` unlock (atomic, validated); one expansion piece offered per preparation (1×1, 1×2, 2×1, 1×3, 3×1), only placements that touch unlocked cells and fit the max grid; preview of the cells it unlocks; rising price; `BagExpansionShop` goes through `BagManager`.
    - **Tests:** only valid adjacent pieces are offered; unlock is atomic; price sequence; no offer when the grid is full.
    - **Check:** the bag grows during a run.
-3. **M2-7 — full rough run**
+2. **M2-7 — full rough run**
    - **Scope:** 10 rough wave assets with existing enemies; bosses on waves 5 and 10 as 2× scaled default enemies; `BattleStats` (units produced per weapon, enemies defeated, base damage taken, gold earned) as plain text on the result; a run-won screen after wave 10.
    - **Tests:** stats counters; run won after wave 10; best wave updates.
    - **Check:** **an ugly but complete 10-wave run, start to finish, in the WebGL build.** That closes M2.
@@ -85,3 +85,4 @@ Every M2 task ends in something the user can play or see. UI in M2 is plain but 
 | M2-2 | `GameFlowController` phase states, `BattleOutcome` (wave cleared + base depleted, once, loss wins ties), `RunDefinition`/`PlaceholderRun`, `RunState`, bag lock/clear, `GameSceneBootstrap` as the single root, placeholder `GameFlowView`, full-wave win/loss PlayMode tests | commit "M2-2: game flow and battle outcome" |
 | M2-3 | `CameraDirector` (prep/battle poses, production and wave start after arrival), world-space preparation canvas (Battle button + container), 5×7 bag with centred 3×3 start and dark locked cells, layout as Inspector values checked by `GameSceneLayoutTests`, weapon hand scale ×1.8 | `c9ed29c` |
 | M2-4 | `Wallet` (never negative), `BagItemDefinition` buy price, gold numbers on `RunDefinition` (starting gold, wave reward + boss bonus, loss consolation, sell percent), container sold at battle start, placeholder gold text in the HUD line and beside the Battle button | commit "M2-4: gold" |
+| M2-5 | `ShopDefinition` (wave bands, weights, reroll costs), `Shop` (buy to the container end, rising reroll cost reset on win/new run), `ShopView` (offers at bag cell size with price tags, reroll beside Battle), shared `ItemVisuals` for bag/container/ghost/shop, preparation view zoomed out (grid share 65–80%) | commit "M2-5: shop" |
