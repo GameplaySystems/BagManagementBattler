@@ -26,6 +26,7 @@ namespace BagManagementBattler.Flow
         private UnitSpawner enemySpawner;
         private PlayerBase playerBase;
         private RunDefinition runDefinition;
+        private CameraDirector cameraDirector;
 
         private IGamePhase current;
         private IGamePhase preparation;
@@ -47,7 +48,8 @@ namespace BagManagementBattler.Flow
             UnitSpawner configuredFriendlySpawner,
             UnitSpawner configuredEnemySpawner,
             PlayerBase configuredPlayerBase,
-            RunDefinition configuredRun)
+            RunDefinition configuredRun,
+            CameraDirector configuredCamera)
         {
             if (IsInitialized)
             {
@@ -61,6 +63,7 @@ namespace BagManagementBattler.Flow
             enemySpawner = configuredEnemySpawner != null ? configuredEnemySpawner : throw new ArgumentNullException(nameof(configuredEnemySpawner));
             playerBase = configuredPlayerBase != null ? configuredPlayerBase : throw new ArgumentNullException(nameof(configuredPlayerBase));
             runDefinition = configuredRun != null ? configuredRun : throw new ArgumentNullException(nameof(configuredRun));
+            cameraDirector = configuredCamera != null ? configuredCamera : throw new ArgumentNullException(nameof(configuredCamera));
             runDefinition.Validate();
 
             Run = new RunState(runDefinition.Waves.Count, runDefinition.Lives);
@@ -128,7 +131,15 @@ namespace BagManagementBattler.Flow
             }
 
             public GamePhase Id => GamePhase.Preparation;
-            public void Enter() => flow.bag.Unlock();
+            // The bag stays locked (from the battle) until the camera has arrived.
+            public void Enter() => flow.cameraDirector.MoveToPreparation(() =>
+            {
+                if (flow.current == this)
+                {
+                    flow.bag.Unlock();
+                }
+            });
+
             public void Tick() { }
             public void Exit() { }
         }
@@ -151,6 +162,17 @@ namespace BagManagementBattler.Flow
                 outcome = new BattleOutcome();
                 flow.waveRunner.WaveCleared += outcome.ReportWaveCleared;
                 flow.playerBase.Depleted += outcome.ReportBaseDepleted;
+                flow.cameraDirector.MoveToBattle(BeginFighting);
+            }
+
+            // Production timers and the wave schedule start at zero once the camera has arrived.
+            private void BeginFighting()
+            {
+                if (flow.current != this)
+                {
+                    return;
+                }
+
                 flow.production.BeginProduction();
                 flow.waveRunner.Begin(flow.runDefinition.Waves[flow.Run.WaveIndex]);
             }

@@ -11,19 +11,25 @@ namespace BagManagementBattler.Tests
         private readonly List<ScriptableObject> transientDefinitions = new List<ScriptableObject>();
 
         [Test]
-        public void DefaultDefinition_IsFiveByFourWithEveryCellUnlocked()
+        public void DefaultDefinition_IsFiveBySevenWithOnlyTheCentreThreeByThreeUnlocked()
         {
             BagGridDefinition definition = AssetDatabase.LoadAssetAtPath<BagGridDefinition>(
                 "Assets/Game/Configs/DefaultBagGrid.asset");
 
             Assert.That(definition, Is.Not.Null);
             Assert.That(definition.Width, Is.EqualTo(5));
-            Assert.That(definition.Height, Is.EqualTo(4));
+            Assert.That(definition.Height, Is.EqualTo(7));
 
-            foreach (Vector2Int cell in AllCells(5, 4))
+            var grid = new BagGrid(definition);
+            foreach (Vector2Int cell in AllCells(5, 7))
             {
-                Assert.That(definition.IsInitiallyUnlocked(cell), Is.True, $"Expected {cell} to be unlocked.");
+                bool centre = cell.x >= 1 && cell.x <= 3 && cell.y >= 2 && cell.y <= 4;
+                Assert.That(grid.IsUnlocked(cell), Is.EqualTo(centre), $"cell {cell}");
             }
+
+            // The grid's origin is not implicitly unlocked: placement there is rejected.
+            BagItemInstance item = CreateItem("weapon", Vector2Int.zero);
+            Assert.That(grid.ValidatePlacement(item, Vector2Int.zero), Is.EqualTo(PlacementFailureReason.Locked));
         }
 
         [TearDown]

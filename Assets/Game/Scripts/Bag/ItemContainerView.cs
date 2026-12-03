@@ -23,33 +23,42 @@ namespace BagManagementBattler.Bag
         private readonly List<ContainerSlotView> slots = new List<ContainerSlotView>();
         private RectTransform dragGhost;
         private CanvasGroup dragGhostCanvasGroup;
-        private Canvas canvas;
+        private Camera worldCamera;
 
         public void Initialize(
             ItemContainer container,
             Sprite itemBackground1x1,
             Sprite itemBackground1x2,
-            Sprite itemBackground2x1)
+            Sprite itemBackground2x1,
+            RectTransform worldParent,
+            Camera worldCamera)
         {
+            if (worldParent == null)
+            {
+                throw new ArgumentNullException(nameof(worldParent));
+            }
+
+            this.worldCamera = worldCamera != null ? worldCamera : throw new ArgumentNullException(nameof(worldCamera));
             this.container = container ?? throw new ArgumentNullException(nameof(container));
             this.itemBackground1x1 = itemBackground1x1;
             this.itemBackground1x2 = itemBackground1x2;
             this.itemBackground2x1 = itemBackground2x1;
             CreateEventSystemIfNeeded();
-            BuildCanvas();
+            BuildPanel(worldParent);
+            BuildGhostCanvas();
             Refresh();
         }
 
         public bool Contains(Vector2 screenPosition)
         {
-            return RectTransformUtility.RectangleContainsScreenPoint(panel, screenPosition);
+            return RectTransformUtility.RectangleContainsScreenPoint(panel, screenPosition, worldCamera);
         }
 
         public bool TryGetItem(Vector2 screenPosition, out BagItemInstance item)
         {
             foreach (ContainerSlotView slot in slots)
             {
-                if (RectTransformUtility.RectangleContainsScreenPoint(slot.RectTransform, screenPosition))
+                if (RectTransformUtility.RectangleContainsScreenPoint(slot.RectTransform, screenPosition, worldCamera))
                 {
                     item = slot.Item;
                     return true;
@@ -100,20 +109,10 @@ namespace BagManagementBattler.Bag
             dragGhost.gameObject.SetActive(false);
         }
 
-        private void BuildCanvas()
+        // The container panel lives in the world-space preparation canvas, so it moves with the camera.
+        private void BuildPanel(RectTransform worldParent)
         {
-            GameObject canvasObject = new GameObject("Bag Interface Canvas");
-            canvasObject.transform.SetParent(transform, false);
-            canvas = canvasObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 100;
-            CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1000f, 2000f);
-            scaler.matchWidthOrHeight = 0.5f;
-            canvasObject.AddComponent<GraphicRaycaster>();
-
-            GameObject panelObject = CreateUiObject("Item Container", canvasObject.transform);
+            GameObject panelObject = CreateUiObject("Item Container", worldParent);
             panel = panelObject.GetComponent<RectTransform>();
             panel.anchorMin = new Vector2(0f, 0f);
             panel.anchorMax = new Vector2(1f, 0f);
@@ -159,6 +158,20 @@ namespace BagManagementBattler.Bag
             scrollRect.vertical = false;
             scrollRect.movementType = ScrollRect.MovementType.Clamped;
             scrollRect.scrollSensitivity = 35f;
+        }
+
+        // The drag ghost follows the pointer in screen space, above the bag and the world-space canvas.
+        private void BuildGhostCanvas()
+        {
+            GameObject canvasObject = new GameObject("Bag Interface Canvas");
+            canvasObject.transform.SetParent(transform, false);
+            Canvas canvas = canvasObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 100;
+            CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1000f, 2000f);
+            scaler.matchWidthOrHeight = 0.5f;
 
             GameObject ghostObject = CreateUiObject("Drag Ghost", canvasObject.transform);
             dragGhost = ghostObject.GetComponent<RectTransform>();

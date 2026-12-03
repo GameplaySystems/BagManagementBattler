@@ -32,6 +32,15 @@ namespace BagManagementBattler.Tests
             yield return null;
             // Production and the wave start only with the battle (M2-2).
             Object.FindFirstObjectByType<GameSceneBootstrap>().Flow.RequestBattle();
+            // ...once the camera has moved up (M2-3).
+            CameraDirector cameraDirector = Camera.main.GetComponent<CameraDirector>();
+            float cameraDeadline = Time.time + 5f;
+            while (cameraDirector.IsMoving && Time.time < cameraDeadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(cameraDirector.IsMoving, Is.False, "the camera move did not finish in time");
             // Two frames: the first production tick, then the LateUpdate that draws its fill.
             yield return null;
             yield return null;
@@ -103,18 +112,18 @@ namespace BagManagementBattler.Tests
             Assert.That(enemyUnit.transform.localScale.x, Is.GreaterThan(0f));
 
             // Waits follow the authored durations, so tuning them does not break this test.
-            // The crowbar is the faster weapon: its first cycle makes exactly one unit.
+            // Either weapon may finish first (or both in one frame when their durations match).
             float deadline = Time.time + 15f;
-            while (spawner.ActiveCount == 0 && Time.time < deadline)
+            CombatUnit crowbarUnit = null;
+            while (crowbarUnit == null && Time.time < deadline)
             {
                 yield return null;
+                crowbarUnit = FindActiveUnit(spawner, "weapon.crowbar.basic");
             }
 
             // Combat is live here, so units may fight and die: check each unit's loadout as soon as
             // it is produced, never targeting or positions.
             BagItemDefinition soldierDefinition = FindSoldierDefinition();
-            Assert.That(spawner.ActiveCount, Is.EqualTo(1));
-            CombatUnit crowbarUnit = FindActiveUnit(spawner, "weapon.crowbar.basic");
             Assert.That(crowbarUnit, Is.Not.Null);
             AssertProducedLoadout(crowbarUnit, soldierDefinition);
             BagItemDefinition crowbarDefinition = crowbarUnit.WeaponDefinition;
@@ -230,7 +239,7 @@ namespace BagManagementBattler.Tests
             GameSceneBootstrap bootstrap =
                 Object.FindFirstObjectByType<GameSceneBootstrap>();
             Assert.That(bootstrap, Is.Not.Null);
-            return bootstrap.Manager.Grid.GetOccupant(new Vector2Int(2, 1)).Definition;
+            return bootstrap.Manager.Grid.GetOccupant(new Vector2Int(3, 3)).Definition;
         }
 
         private static void AssertConfiguredWeaponVisual(CombatUnit unit)

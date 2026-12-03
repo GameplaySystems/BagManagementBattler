@@ -1,27 +1,34 @@
 using System;
 using BagManagementBattler.Flow;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace BagManagementBattler.Presentation
 {
     /// <summary>
-    /// Placeholder flow UI: wave/lives line, result or run-end message, and one button (Battle, Continue or
-    /// New run). shortcut: one plain screen-space panel, split into HudView/ResultView/RunEndView and the
-    /// world-space preparation UI in M2-3/M4.
+    /// Placeholder flow UI: a screen-space wave/lives line, result or run-end message and Continue/New run button,
+    /// plus the Battle button in the world-space preparation canvas. shortcut: one view for all of it, split into
+    /// HudView/ResultView/RunEndView and the preparation UI in M4.
     /// </summary>
     public sealed class GameFlowView : MonoBehaviour
     {
         private GameFlowController flow;
         private Text statusText;
         private Text messageText;
-        private Text buttonLabel;
-        private Button button;
+        private Text continueLabel;
+        private Button continueButton;
+        private Button battleButton;
 
-        public void Initialize(GameFlowController configuredFlow)
+        public void Initialize(GameFlowController configuredFlow, RectTransform preparationCanvas)
         {
             flow = configuredFlow != null ? configuredFlow : throw new ArgumentNullException(nameof(configuredFlow));
-            Build();
+            if (preparationCanvas == null)
+            {
+                throw new ArgumentNullException(nameof(preparationCanvas));
+            }
+
+            Build(preparationCanvas);
             flow.PhaseChanged += Refresh;
             flow.Run.Changed += Refresh;
             Refresh();
@@ -36,18 +43,6 @@ namespace BagManagementBattler.Presentation
             }
         }
 
-        private void OnButtonClicked()
-        {
-            if (flow.Phase == GamePhase.Preparation)
-            {
-                flow.RequestBattle();
-            }
-            else
-            {
-                flow.Continue();
-            }
-        }
-
         private void Refresh()
         {
             RunState run = flow.Run;
@@ -56,9 +51,6 @@ namespace BagManagementBattler.Presentation
             switch (flow.Phase)
             {
                 case GamePhase.Preparation:
-                    messageText.text = string.Empty;
-                    buttonLabel.text = "Battle";
-                    break;
                 case GamePhase.Battle:
                     messageText.text = string.Empty;
                     break;
@@ -66,18 +58,19 @@ namespace BagManagementBattler.Presentation
                     messageText.text = flow.LastResult == BattleResult.Won
                         ? "Wave cleared!"
                         : "Base destroyed. You lost a life.";
-                    buttonLabel.text = "Continue";
+                    continueLabel.text = "Continue";
                     break;
                 case GamePhase.RunEnd:
                     messageText.text = run.IsWon ? "Run won!" : "Out of lives. Run over.";
-                    buttonLabel.text = "New run";
+                    continueLabel.text = "New run";
                     break;
             }
 
-            button.gameObject.SetActive(flow.Phase != GamePhase.Battle);
+            battleButton.gameObject.SetActive(flow.Phase == GamePhase.Preparation);
+            continueButton.gameObject.SetActive(flow.Phase == GamePhase.Result || flow.Phase == GamePhase.RunEnd);
         }
 
-        private void Build()
+        private void Build(RectTransform preparationCanvas)
         {
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             GameObject canvasObject = new GameObject("Flow Canvas");
@@ -93,26 +86,40 @@ namespace BagManagementBattler.Presentation
 
             statusText = CreateText("Status", canvasObject.transform, font, 40, new Vector2(0f, -40f));
             messageText = CreateText("Message", canvasObject.transform, font, 56, new Vector2(0f, -110f));
+            continueButton = CreateButton("Flow Button", canvasObject.transform, font, new Vector2(0f, -180f), flow.Continue, out continueLabel);
+            // Top of the preparation canvas: between the bag and the container (Design 1.3a).
+            battleButton = CreateButton("Battle Button", preparationCanvas, font, new Vector2(0f, -24f), flow.RequestBattle, out Text battleLabel);
+            battleLabel.text = "Battle";
+        }
 
-            GameObject buttonObject = new GameObject("Flow Button", typeof(RectTransform));
-            buttonObject.transform.SetParent(canvasObject.transform, false);
+        private static Button CreateButton(
+            string name,
+            Transform parent,
+            Font font,
+            Vector2 topOffset,
+            UnityAction onClick,
+            out Text label)
+        {
+            GameObject buttonObject = new GameObject(name, typeof(RectTransform));
+            buttonObject.transform.SetParent(parent, false);
             RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
             buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(0.5f, 1f);
             buttonRect.pivot = new Vector2(0.5f, 1f);
-            buttonRect.anchoredPosition = new Vector2(0f, -180f);
+            buttonRect.anchoredPosition = topOffset;
             buttonRect.sizeDelta = new Vector2(320f, 100f);
             Image buttonImage = buttonObject.AddComponent<Image>();
             buttonImage.color = new Color(0.95f, 0.8f, 0.3f);
-            button = buttonObject.AddComponent<Button>();
+            Button button = buttonObject.AddComponent<Button>();
             button.targetGraphic = buttonImage;
-            button.onClick.AddListener(OnButtonClicked);
-            buttonLabel = CreateText("Label", buttonObject.transform, font, 48, Vector2.zero);
-            RectTransform labelRect = buttonLabel.rectTransform;
+            button.onClick.AddListener(onClick);
+            label = CreateText("Label", buttonObject.transform, font, 48, Vector2.zero);
+            RectTransform labelRect = label.rectTransform;
             labelRect.anchorMin = Vector2.zero;
             labelRect.anchorMax = Vector2.one;
             labelRect.pivot = new Vector2(0.5f, 0.5f);
             labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
-            buttonLabel.color = Color.black;
+            label.color = Color.black;
+            return button;
         }
 
         private static Text CreateText(string name, Transform parent, Font font, int size, Vector2 topOffset)

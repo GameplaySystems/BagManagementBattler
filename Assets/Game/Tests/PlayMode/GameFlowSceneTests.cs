@@ -25,6 +25,7 @@ namespace BagManagementBattler.Tests
         private PlayerBase playerBase;
         private BagProductionController production;
         private WaveRunner waveRunner;
+        private CameraDirector cameraDirector;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -42,6 +43,8 @@ namespace BagManagementBattler.Tests
             enemySpawner = enemyObject.GetComponent<UnitSpawner>();
             waveRunner = enemyObject.GetComponent<WaveRunner>();
             playerBase = GameObject.Find("Friendly blue base tent sprite-1").GetComponent<PlayerBase>();
+            cameraDirector = Camera.main.GetComponent<CameraDirector>();
+            Assert.That(cameraDirector, Is.Not.Null);
         }
 
         [UnityTearDown]
@@ -67,6 +70,8 @@ namespace BagManagementBattler.Tests
             Assert.That(flow.Run.WaveIndex, Is.Zero);
             Assert.That(flow.Run.Lives, Is.EqualTo(3));
             Assert.That(bag.Container.Count, Is.EqualTo(2), "starting items come from the run definition");
+            Assert.That(cameraDirector.IsMoving, Is.False, "the scene starts snapped to the preparation view");
+            AssertCameraAt(cameraDirector.PreparationPosition, cameraDirector.PreparationSize);
             yield return null;
             Assert.That(enemySpawner.ActiveCount, Is.Zero);
             Assert.That(friendlySpawner.ActiveCount, Is.Zero);
@@ -75,7 +80,7 @@ namespace BagManagementBattler.Tests
         [UnityTest]
         public IEnumerator BattleStart_LocksBag_RestoresADragInProgress_AndIgnoresDuplicates()
         {
-            BagItemInstance dragged = bag.Grid.GetOccupant(new Vector2Int(2, 1));
+            BagItemInstance dragged = bag.Grid.GetOccupant(new Vector2Int(3, 3));
             Vector2Int origin = dragged.Placement.Value;
             Assert.That(bag.BeginDrag(dragged), Is.True);
             // What BagDragController does when a drag begins.
@@ -84,7 +89,6 @@ namespace BagManagementBattler.Tests
             Assert.That(ghost.activeInHierarchy, Is.True);
 
             flow.RequestBattle();
-            int spawnedAfterStart = waveRunner.SpawnedCount;
             flow.RequestBattle();
 
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Battle));
@@ -92,11 +96,57 @@ namespace BagManagementBattler.Tests
             Assert.That(bag.IsDragging, Is.False);
             Assert.That(dragged.Placement, Is.EqualTo(origin));
             Assert.That(bag.BeginDrag(dragged), Is.False, "no drags during battle");
+            Assert.That(ghost.activeInHierarchy, Is.False, "the cancelled drag's ghost is hidden");
+
+            // Production and the wave wait for the camera move.
+            Assert.That(cameraDirector.IsMoving, Is.True);
+            yield return null;
+            Assert.That(production.IsProducing, Is.False);
+            Assert.That(waveRunner.IsRunning, Is.False);
+
+            yield return WaitForCamera();
+            AssertCameraAt(cameraDirector.BattlePosition, cameraDirector.BattleSize);
             Assert.That(production.IsProducing, Is.True);
             Assert.That(waveRunner.IsRunning, Is.True);
+            int spawnedAfterStart = waveRunner.SpawnedCount;
+            flow.RequestBattle();
             Assert.That(waveRunner.SpawnedCount, Is.EqualTo(spawnedAfterStart), "a duplicate start restarts nothing");
-            Assert.That(ghost.activeInHierarchy, Is.False, "the cancelled drag's ghost is hidden");
+            Assert.That(cameraDirector.IsMoving, Is.False, "a duplicate start moves nothing");
+        }
+
+        [UnityTest]
+        public IEnumerator BattleEndingBeforeTheCameraArrives_StartsNothingLate()
+        {
+            flow.RequestBattle();
+            playerBase.TakeDamage(playerBase.Health.Max);
             yield return null;
+            Assert.That(flow.Phase, Is.EqualTo(GamePhase.Result));
+
+            yield return WaitForCamera();
+
+            Assert.That(production.IsProducing, Is.False);
+            Assert.That(waveRunner.IsRunning, Is.False);
+            Assert.That(enemySpawner.ActiveCount, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator BattleRequestedDuringThePreparationMove_KeepsTheBagLocked()
+        {
+            flow.RequestBattle();
+            playerBase.TakeDamage(playerBase.Health.Max);
+            yield return null;
+            yield return WaitForCamera();
+            flow.Continue();
+            Assert.That(cameraDirector.IsMoving, Is.True);
+            Assert.That(bag.IsLocked, Is.True, "no bag input while the camera moves down");
+
+            flow.RequestBattle();
+            yield return WaitForCamera();
+
+            Assert.That(flow.Phase, Is.EqualTo(GamePhase.Battle));
+            Assert.That(bag.IsLocked, Is.True, "the replaced preparation move never unlocks the bag");
+            AssertCameraAt(cameraDirector.BattlePosition, cameraDirector.BattleSize);
+            Assert.That(waveRunner.IsRunning, Is.True);
         }
 
         [UnityTest]
@@ -132,6 +182,9 @@ namespace BagManagementBattler.Tests
 
             flow.Continue();
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Preparation));
+            Assert.That(bag.IsLocked, Is.True, "bag input stays blocked during the camera move");
+            yield return WaitForCamera();
+            AssertCameraAt(cameraDirector.PreparationPosition, cameraDirector.PreparationSize);
             Assert.That(bag.IsLocked, Is.False);
         }
 
@@ -169,13 +222,14 @@ namespace BagManagementBattler.Tests
             flow.Continue();
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Preparation));
             flow.RequestBattle();
+            yield return WaitForCamera();
             Assert.That(waveRunner.IsRunning, Is.True, "the same wave is retried");
         }
 
         [UnityTest]
         public IEnumerator LosingEveryLife_EndsTheRun_AndANewRunRestartsWithTheStartingBag()
         {
-            BagItemInstance starter = bag.Grid.GetOccupant(new Vector2Int(2, 1));
+            BagItemInstance starter = bag.Grid.GetOccupant(new Vector2Int(3, 3));
             Assert.That(bag.BeginDrag(starter), Is.True);
             bag.DropToContainer();
 
@@ -201,7 +255,7 @@ namespace BagManagementBattler.Tests
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Preparation));
             Assert.That(flow.Run.Lives, Is.EqualTo(3));
             Assert.That(flow.Run.WaveIndex, Is.Zero);
-            Assert.That(bag.Grid.GetOccupant(new Vector2Int(2, 1)).Definition.Role, Is.EqualTo(BagItemRole.Soldier));
+            Assert.That(bag.Grid.GetOccupant(new Vector2Int(3, 3)).Definition.Role, Is.EqualTo(BagItemRole.Soldier));
             Assert.That(bag.Container.Count, Is.EqualTo(2), "the starting container, not the old one");
         }
 
@@ -214,6 +268,25 @@ namespace BagManagementBattler.Tests
             }
 
             Assert.That(flow.Phase, Is.EqualTo(GamePhase.Result), "the battle did not end in time");
+        }
+
+        private IEnumerator WaitForCamera()
+        {
+            float deadline = Time.time + 5f;
+            while (cameraDirector.IsMoving && Time.time < deadline)
+            {
+                yield return null;
+            }
+
+            Assert.That(cameraDirector.IsMoving, Is.False, "the camera move did not finish in time");
+        }
+
+        private static void AssertCameraAt(Vector2 position, float size)
+        {
+            Camera camera = Camera.main;
+            Assert.That(camera.transform.position.x, Is.EqualTo(position.x).Within(0.001f));
+            Assert.That(camera.transform.position.y, Is.EqualTo(position.y).Within(0.001f));
+            Assert.That(camera.orthographicSize, Is.EqualTo(size).Within(0.001f));
         }
 
         private void AssertBattleCleanedUp()

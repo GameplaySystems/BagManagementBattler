@@ -33,6 +33,6 @@ MonoBehaviour:
   - sprite: {fileID: -6321939147899075484, guid: f9410564c377b664b9a73fe705f54ca3, type: 3}
     localPositionInCells: {x: -0.2, y: -0.12}
     scaleInCells: 0.45
-  equippedLocalPosition: {x: 0.02, y: 0.02}
+  equippedLocalPosition: {x: 0.036, y: 0.036}
   equippedLocalRotationDegrees: 0
-  equippedLocalScale: {x: 0.2, y: 0.2}
+  equippedLocalScale: {x: 0.36, y: 0.36}

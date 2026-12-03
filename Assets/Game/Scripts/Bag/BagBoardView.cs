@@ -9,6 +9,7 @@ namespace BagManagementBattler.Bag
     {
         private const string BagSortingLayer = "Bag";
         private static readonly Color CellColor = new Color(0.75f, 0.86f, 1f, 0.9f);
+        private static readonly Color LockedCellColor = new Color(0.22f, 0.25f, 0.32f, 1f); // opaque: no grass shows through
         private static readonly Color ValidColor = new Color(0.45f, 1f, 0.55f, 0.95f);
         private static readonly Color InvalidColor = new Color(1f, 0.42f, 0.42f, 0.95f);
         private static readonly Color ProductionFillColor =
@@ -57,7 +58,7 @@ namespace BagManagementBattler.Bag
 
                     SpriteRenderer renderer = cellObject.AddComponent<SpriteRenderer>();
                     renderer.sprite = cellSprite;
-                    renderer.color = CellColor;
+                    renderer.color = BaseCellColor(new Vector2Int(x, y));
                     renderer.sortingLayerName = BagSortingLayer;
                     renderer.sortingOrder = 10;
                     FitSpriteToSize(
@@ -178,9 +179,14 @@ namespace BagManagementBattler.Bag
             {
                 for (int y = 0; y < manager.Grid.Height; y++)
                 {
-                    cellRenderers[x, y].color = CellColor;
+                    cellRenderers[x, y].color = BaseCellColor(new Vector2Int(x, y));
                 }
             }
+        }
+
+        private Color BaseCellColor(Vector2Int cell)
+        {
+            return manager.Grid.IsUnlocked(cell) ? CellColor : LockedCellColor;
         }
 
         private Vector3 CellCenter(Vector2Int cell)

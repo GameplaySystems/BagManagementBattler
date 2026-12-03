@@ -19,13 +19,13 @@ MonoBehaviour:
   lives: 3
   startingBagItems:
   - item: {fileID: 11400000, guid: 17ade60b0e09489b855da7ad54c74841, type: 2}
-    origin: {x: 2, y: 1}
+    origin: {x: 3, y: 3}
   - item: {fileID: 11400000, guid: c28ccda3664c4497a52e32b0800d97ab, type: 2}
-    origin: {x: 0, y: 0}
+    origin: {x: 1, y: 2}
   - item: {fileID: 11400000, guid: 081abce14ab34faca2a85685f432479e, type: 2}
-    origin: {x: 0, y: 1}
+    origin: {x: 1, y: 3}
   - item: {fileID: 11400000, guid: c28ccda3664c4497a52e32b0800d97ab, type: 2}
-    origin: {x: 3, y: 1}
+    origin: {x: 3, y: 2}
   startingContainerItems:
   - {fileID: 11400000, guid: 081abce14ab34faca2a85685f432479e, type: 2}
   - {fileID: 11400000, guid: c28ccda3664c4497a52e32b0800d97ab, type: 2}

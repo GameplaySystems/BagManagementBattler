@@ -92,7 +92,7 @@ namespace BagManagementBattler.Tests
             var bag = new BagManager(new BagGrid(grid), new ItemContainer());
             run.ApplyStartingItems(bag);
 
-            Assert.That(bag.Grid.GetOccupant(new Vector2Int(2, 1)).Definition.Role, Is.EqualTo(BagItemRole.Soldier));
+            Assert.That(bag.Grid.GetOccupant(new Vector2Int(3, 3)).Definition.Role, Is.EqualTo(BagItemRole.Soldier));
             Assert.That(bag.Container.Count, Is.EqualTo(2));
         }
 

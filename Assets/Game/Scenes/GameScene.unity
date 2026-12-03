@@ -207,7 +207,7 @@ Transform:
   m_GameObject: {fileID: 521983371}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -2.52, y: 0.31, z: 0}
+  m_LocalPosition: {x: -2.12, y: 0.31, z: 0}
   m_LocalScale: {x: 0.125, y: 0.125, z: 0.125}
   m_ConstrainProportionsScale: 1
   m_Children: []
@@ -248,6 +248,15 @@ BoxCollider2D:
   m_CompositeOperation: 0
   m_CompositeOrder: 0
   m_Offset: {x: 0, y: 0}
+  m_SpriteTilingProperty:
+    border: {x: 0, y: 0, z: 0, w: 0}
+    pivot: {x: 0.5, y: 0.5}
+    oldSize: {x: 15.36, y: 10.24}
+    newSize: {x: 15.36, y: 10.24}
+    adaptiveTilingThreshold: 0.5
+    drawMode: 0
+    adaptiveTiling: 0
+  m_AutoTiling: 0
   m_Size: {x: 15.36, y: 10.24}
   m_EdgeRadius: 0
 --- !u!114 &521983375
@@ -260,7 +269,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6bf46a3f67744ae681dc7910fcff43c8, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Combat.PlayerBase
   maxHealth: 100
 --- !u!114 &521983376
@@ -273,7 +282,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fa7e89099eaa403f93074c66850a1af6, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Presentation.PlayerBaseHealthBar
 --- !u!1 &573660838
 GameObject:
@@ -443,6 +452,7 @@ GameObject:
   - component: {fileID: 1558724109}
   - component: {fileID: 1558724108}
   - component: {fileID: 1558724111}
+  - component: {fileID: 1558724112}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -568,6 +578,23 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &1558724112
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1558724107}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 85dadcb21f254d09816e729ffa115175, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Flow.CameraDirector
+  preparationPosition: {x: 0, y: -4.935}
+  preparationSize: 3.3
+  battlePosition: {x: 0, y: -0.7}
+  battleSize: 5.5
+  moveDuration: 0.6
 --- !u!1 &2000000000
 GameObject:
   m_ObjectHideFlags: 0
@@ -618,13 +645,15 @@ MonoBehaviour:
   itemBackground1x1: {fileID: 21300000, guid: 0b93d12cb8eeaca41879fbe253115845, type: 3}
   itemBackground1x2: {fileID: 21300000, guid: e549687aefd86f1448645ddb5de5caa4, type: 3}
   itemBackground2x1: {fileID: 21300000, guid: 88448fd6bc1de324fba52c75e354d2dc, type: 3}
-  bagWorldOrigin: {x: -1.625, y: -3.55}
-  cellSize: 0.65
+  bagWorldOrigin: {x: -1.45, y: -6}
+  cellSize: 0.58
+  preparationCanvasPosition: {x: 0, y: -6.25}
   productionController: {fileID: 1074557425}
   friendlySpawner: {fileID: 1074557423}
   enemySpawner: {fileID: 2100000005}
   waveRunner: {fileID: 2100000002}
   playerBase: {fileID: 521983375}
+  cameraDirector: {fileID: 1558724112}
 --- !u!1 &2100000000
 GameObject:
   m_ObjectHideFlags: 0
@@ -671,25 +700,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3ea05184b90a404c9d1aa40a0ffa61d8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Combat.WaveRunner
---- !u!114 &2100000005
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2100000000}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 62487cc9fcef445cbd00f7930d61d999, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Combat.UnitSpawner
-  team: 1
-  unitPrefab: {fileID: 4979877340442591965, guid: f3fcab22a89afd24999200548d6cdb55, type: 3}
-  spawnAnchor: {fileID: 2100000004}
-  prewarmCount: 1
-  spawnLaneSpacing: 0.15
-  battlefieldMinY: -1.2
-  battlefieldMaxY: 1.6
 --- !u!1 &2100000003
 GameObject:
   m_ObjectHideFlags: 0
@@ -715,12 +725,31 @@ Transform:
   m_GameObject: {fileID: 2100000003}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 2.8, y: 1.112, z: 0}
+  m_LocalPosition: {x: 3.2, y: 1.112, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2100000001}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2100000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100000000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 62487cc9fcef445cbd00f7930d61d999, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: BagManagementBattler.Runtime::BagManagementBattler.Combat.UnitSpawner
+  team: 1
+  unitPrefab: {fileID: 4979877340442591965, guid: f3fcab22a89afd24999200548d6cdb55, type: 3}
+  spawnAnchor: {fileID: 2100000004}
+  prewarmCount: 1
+  spawnLaneSpacing: 0.15
+  battlefieldMinY: -1.2
+  battlefieldMaxY: 1.6
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -27,10 +27,14 @@ namespace BagManagementBattler.Tests
             GameObject slots = GameObject.Find("Slots");
 
             Assert.That(cells, Is.Not.Null);
-            Assert.That(cells.transform.childCount, Is.EqualTo(20));
+            Assert.That(cells.transform.childCount, Is.EqualTo(35));
             SpriteRenderer firstCell = cells.transform.GetChild(0).GetComponent<SpriteRenderer>();
-            Assert.That(firstCell.bounds.size.x, Is.EqualTo(0.611f).Within(0.01f));
-            Assert.That(firstCell.bounds.size.y, Is.EqualTo(0.611f).Within(0.01f));
+            Assert.That(firstCell.bounds.size.x, Is.EqualTo(0.545f).Within(0.01f));
+            Assert.That(firstCell.bounds.size.y, Is.EqualTo(0.545f).Within(0.01f));
+            Color lockedColor = cells.transform.Find("Cell 0,0").GetComponent<SpriteRenderer>().color;
+            Color unlockedColor = cells.transform.Find("Cell 2,3").GetComponent<SpriteRenderer>().color;
+            Assert.That(lockedColor.grayscale, Is.LessThan(unlockedColor.grayscale * 0.5f), "locked cells are drawn clearly darker");
+            Assert.That(lockedColor.a, Is.EqualTo(1f), "locked cells are opaque, so the background never shows through");
             Assert.That(items, Is.Not.Null);
             Assert.That(items.transform.childCount, Is.EqualTo(4));
             Assert.That(slots, Is.Not.Null);
@@ -61,8 +65,8 @@ namespace BagManagementBattler.Tests
             Transform soldierBackground = soldierObject.Find("Background");
             Assert.That(soldierBackground, Is.Not.Null);
             SpriteRenderer soldierBackgroundRenderer = soldierBackground.GetComponent<SpriteRenderer>();
-            Assert.That(soldierBackgroundRenderer.bounds.size.x, Is.EqualTo(0.611f).Within(0.01f));
-            Assert.That(soldierBackgroundRenderer.bounds.size.y, Is.EqualTo(1.222f).Within(0.01f));
+            Assert.That(soldierBackgroundRenderer.bounds.size.x, Is.EqualTo(0.545f).Within(0.01f));
+            Assert.That(soldierBackgroundRenderer.bounds.size.y, Is.EqualTo(1.090f).Within(0.01f));
 
             Image[] slotImages = slots.GetComponentsInChildren<Image>();
             int populatedBackgrounds = 0;
@@ -88,8 +92,8 @@ namespace BagManagementBattler.Tests
             Assert.That(rifleSlotView, Is.Not.Null);
             Assert.That(rifleSlotView.Item.Definition.Role, Is.EqualTo(BagItemRole.Weapon));
             Assert.That(rifleSlotView.Item.Definition.ProductionDurationSeconds, Is.GreaterThan(0f));
-            Transform bottomLeftCell = cells.transform.Find("Cell 0,0");
-            Transform bottomSecondCell = cells.transform.Find("Cell 1,0");
+            Transform bottomLeftCell = cells.transform.Find("Cell 1,2");
+            Transform bottomSecondCell = cells.transform.Find("Cell 2,2");
             Assert.That(bottomLeftCell, Is.Not.Null);
             Assert.That(bottomSecondCell, Is.Not.Null);
             Vector3 forgivingDropWorld = Vector3.Lerp(
@@ -100,7 +104,7 @@ namespace BagManagementBattler.Tests
             Assert.That(
                 bagView.TryGetCell(forgivingDropScreen, Camera.main, out Vector2Int pointerCell),
                 Is.True);
-            Assert.That(pointerCell, Is.EqualTo(new Vector2Int(1, 0)));
+            Assert.That(pointerCell, Is.EqualTo(new Vector2Int(2, 2)));
             Assert.That(
                 bagView.TryGetPlacementOrigin(
                     forgivingDropScreen,
@@ -108,9 +112,9 @@ namespace BagManagementBattler.Tests
                     rifleSlotView.Item,
                     out Vector2Int rifleOrigin),
                 Is.True);
-            Assert.That(rifleOrigin, Is.EqualTo(Vector2Int.zero));
+            Assert.That(rifleOrigin, Is.EqualTo(new Vector2Int(1, 2)));
 
-            BagItemInstance crowbar = bagView.GetItemAt(Vector2Int.zero);
+            BagItemInstance crowbar = bagView.GetItemAt(new Vector2Int(1, 2));
             Assert.That(crowbar, Is.Not.Null);
             Assert.That(crowbar.Level, Is.EqualTo(1));
             Assert.That(crowbar.Definition.Role, Is.EqualTo(BagItemRole.Weapon));
@@ -119,7 +123,7 @@ namespace BagManagementBattler.Tests
             Assert.That(crowbar.Definition.NextLevelDefinition.Level, Is.EqualTo(2));
             Assert.That(crowbar.Definition.NextLevelDefinition.IconSprite, Is.Not.Null);
 
-            BagItemInstance soldier = bagView.GetItemAt(new Vector2Int(2, 1));
+            BagItemInstance soldier = bagView.GetItemAt(new Vector2Int(3, 3));
             Assert.That(soldier.Definition.Role, Is.EqualTo(BagItemRole.Soldier));
             containerView.ShowGhost(soldier, Vector2.zero);
 
@@ -132,6 +136,18 @@ namespace BagManagementBattler.Tests
                 Has.All.Matches<Image>(image => image.sprite != null));
 
             containerView.HideGhost();
+
+            // The container sits in the world-space preparation canvas; pointer hits go through the camera.
+            Assert.That(rifleSlot.GetComponentInParent<Canvas>().renderMode, Is.EqualTo(RenderMode.WorldSpace));
+            Canvas.ForceUpdateCanvases();
+            Vector2 rifleScreen = RectTransformUtility.WorldToScreenPoint(
+                Camera.main,
+                rifleSlot.TransformPoint(rifleSlot.rect.center));
+            Assert.That(containerView.Contains(rifleScreen), Is.True);
+            Assert.That(containerView.TryGetItem(rifleScreen, out BagItemInstance hitItem), Is.True);
+            Assert.That(hitItem, Is.SameAs(rifleSlotView.Item));
+            Vector2 bagScreen = Camera.main.WorldToScreenPoint(bottomLeftCell.position);
+            Assert.That(containerView.Contains(bagScreen), Is.False, "the bag is not inside the container");
         }
     }
 }

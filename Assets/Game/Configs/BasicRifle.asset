@@ -36,4 +36,4 @@ MonoBehaviour:
     scaleInCells: 0.8
   equippedLocalPosition: {x: 0, y: 0}
   equippedLocalRotationDegrees: 0
-  equippedLocalScale: {x: 0.22, y: 0.22}
+  equippedLocalScale: {x: 0.396, y: 0.396}
