@@ -24,13 +24,14 @@
 ## Now
 
 - **Milestone:** M2 Loop (planned Nov 29 – Dec 4; started early on Nov 24)
-- **Current task:** M2-3 — camera and 5×7 layout (Queue #1)
-- **Status:** done and committed as "M2-3: camera and 5×7 layout"; rule 6 background art pending from the user
-- **Owner:** Claude
+- **Current task:** M2-4 — gold (Queue #1)
+- **Status:** not started
+- **Owner:** —
 - **Last updated:** 2026-12-03 by Claude
 
 ## Handoff notes
 
+- 2026-12-03 Claude: M2-3 closed after the user's browser check (`c9ed29c`, moved to Done log). M2-4 promoted, not started. Uncommitted and not ours: `UniversalRP.asset`, `UniversalRenderPipelineGlobalSettings.asset`, `ProjectSettings.asset` shader-prefiltering rewrites from the WebGL build.
 - 2026-12-03 Claude (M2-3 browser feedback): the mirrored grass extension is removed (the user supplies taller art; coverage test ignored until then). The grid is now centred on screen in battle too: battle camera x 0, and the battlefield anchors moved +0.4 (tent x −2.12, enemy spawn point x 3.2; tent-to-spawn distance unchanged). Locked cells are opaque so grass never shows through. Tests: layout test checks both views are centred on the grid; interaction test checks locked alpha 1. Results this session: EditMode 72/72, PlayMode 48 passed + 1 ignored (background coverage), WebGL build succeeded. User approved commit + push after these fixes.
 - 2026-12-03 Claude (M2-3 layout, user scope): `DefaultBagGrid` 5×7, only the centre 3×3 (cols 1–3, rows 2–4) unlocked. Checked: unlocked cells come only from `BagGridDefinition` (`BagGrid.IsUnlocked`), nothing hard-codes (0,0). `BagBoardView` draws locked cells dark (0.22,0.25,0.32). `PlaceholderRun` starting bag moved into the 3×3 with the same adjacency (soldier (3,3), rifle (1,3), crowbars (1,2) rifle-only and (3,2) soldier); tests' cell references remapped. Layout set as plain serialized values (bootstrap `bagWorldOrigin` (−1.45,−6), `cellSize` 0.58, new `preparationCanvasPosition` (0,−6.25) replaces the code-computed canvas position; camera prep (0,−4.935) size 3.3, battle (−0.4,−0.7) size 5.5) per Design §1.3a rules 1–6; battle camera is offset left so the whole tent is in view and the spawn point (x 2.8) is 0.1 outside the right edge. Weapon hand scale ×1.8 (rifle 0.396, crowbar L1/L2 0.36); crowbar hand offset ×1.8 to (0.036,0.036), rifle stays (0,0) — sprite pivots sit on the grips, so the grip stays in the hand; needs a visual check. New `GameSceneLayoutTests` (6, PlayMode, reads the real scene values); `BagGridTests` real-asset test now checks 5×7 + centre 3×3 + (0,0) rejected; locked-cell colour check in `GameSceneBagInteractionTests`. Design §1.3a (layout rules) and §1.4 updated. Results this session: EditMode 72/72, PlayMode 49/49; WebGL build: succeeded (Builds/WebGL, fresh), browser check by the user pending. Not committed: waiting for the user's browser check, then commit "M2-3: camera and 5×7 layout" and push.
 - 2026-11-24 Claude (M2-3): added `Flow/CameraDirector` (on Main Camera; prep pose (0,-2.3) size 3.4, battle pose (0,1.25) size 5 = bottom edge 0.2 below the bag, 0.6 s InOutSine; a new move kills the old one so its callback never runs). `GameFlowController.Initialize` takes it: Preparation.Enter moves down and unlocks the bag only on arrival; Battle.Enter locks, moves up, and `BeginProduction` + `WaveRunner.Begin` run on arrival; both callbacks check their phase is still current (a battle that ends before arrival starts nothing late). `GameSceneBootstrap` snaps the camera at start and builds a world-space "Preparation Canvas" (900×420 px at 0.004, top 0.25 below the bag, sorting layer UI); `ItemContainerView` puts its panel there and hit-tests through the camera, the drag ghost keeps its own screen-space overlay; `GameFlowView` puts the Battle button there, Continue/New run stays screen-space. `GameScene`: CameraDirector component added to Main Camera (fileID 1558724112, new script GUID 85dadcb2…) and the bootstrap `cameraDirector` field, by hand in YAML. Design §1.2 (base restored after a loss), §3.4, §3.5 updated. Tests: `GameFlowSceneTests` reworked for the camera gate + 2 new (battle ending before arrival; battle requested during the prep move keeps the bag locked); container world-canvas hit test added to `GameSceneBagInteractionTests`. `GameSceneSoldierSpawnerTests` now waits for the camera, and no longer assumes the crowbar finishes first (both weapons are 2 s since the M2-2 rifle retune, so they produced in one frame and the old "exactly one unit" check failed; that broke in M2-2, not M2-3). Results this session: EditMode 72/72, PlayMode 43/43. Not run: WebGL build. Not committed (user does the scene check first).
@@ -51,23 +52,19 @@
 
 Every M2 task ends in something the user can play or see. UI in M2 is plain but built as the real view scripts (`Design.md` §3.4), so M4 restyles instead of replacing. Rules: `Design.md` §1.2, §1.3, §1.3a, §1.4, §1.10, §1.11, §3.5.
 
-1. **M2-3 — camera**
-   - **Scope:** `CameraDirector`, DOTween position + orthographic size, per `Design.md` §1.3a. Preparation view: lower and closer, framing bag, preparation UI and container. Battle view: the camera moves up until its bottom edge sits slightly below the bag. Preparation UI and container go in a **world-space** Canvas under the bag (move the container there if it is screen-space; mouse/touch dragging between container and bag must keep working). Battle HUD is screen-space. Production and the wave start only after the camera move completes. Both views must fit the 540×960 portrait canvas.
-   - **Tests:** phase change triggers the right view; battle start waits for the move; bag input is blocked during the move.
-   - **Check:** smooth moves both ways in the Editor and the WebGL build; container dragging still works.
-2. **M2-4 — gold**
+1. **M2-4 — gold**
    - **Scope:** `Wallet` (balance, `CanAfford`, `Spend`, `Grant`, `Changed`); starting gold; wave reward and loss consolation (§1.9 targets); loose container items sold at battle start for their sell value. Needs a buy price on item definitions (sell = ratio of it). Placeholder gold text in the preparation UI and the battle HUD.
    - **Tests:** spend never goes negative; rewards and consolation; container sell-off amount, and the container ends empty.
    - **Check:** the gold number changes correctly through a run.
-3. **M2-5 — shop**
+2. **M2-5 — shop**
    - **Scope:** `ShopDefinition` (offer pools per wave band with weights, reroll cost list, offers per row) and `Shop` (current offers, `Buy` → item to the end of the container, `Reroll` at a rising cost that resets each wave; never touches the container otherwise). Click-to-buy. `ShopView` row with price and an unaffordable state. New offers every preparation.
    - **Tests:** buy deducts and appends to the container; can't buy unaffordable; reroll cost sequence and per-wave reset; offers only from the current wave band's pool.
    - **Check:** buy, reroll, run out of money.
-4. **M2-6 — bag expansion**
+3. **M2-6 — bag expansion**
    - **Scope:** `BagGrid` unlock (atomic, validated); one expansion piece offered per preparation (1×1, 1×2, 2×1, 1×3, 3×1), only placements that touch unlocked cells and fit the max grid; preview of the cells it unlocks; rising price; `BagExpansionShop` goes through `BagManager`.
    - **Tests:** only valid adjacent pieces are offered; unlock is atomic; price sequence; no offer when the grid is full.
    - **Check:** the bag grows during a run.
-5. **M2-7 — full rough run**
+4. **M2-7 — full rough run**
    - **Scope:** 10 rough wave assets with existing enemies; bosses on waves 5 and 10 as 2× scaled default enemies; `BattleStats` (units produced per weapon, enemies defeated, base damage taken, gold earned) as plain text on the result; a run-won screen after wave 10.
    - **Tests:** stats counters; run won after wave 10; best wave updates.
    - **Check:** **an ugly but complete 10-wave run, start to finish, in the WebGL build.** That closes M2.
@@ -96,3 +93,4 @@ Every M2 task ends in something the user can play or see. UI in M2 is plain but 
 | M1 | Combat milestone complete through M1-3; automated suites, fresh WebGL build and browser acceptance passed | commit "M1-3: fix target reacquisition and close M1" |
 | M2-1 | `WaveDefinition`/`WaveSpawnEntry` with `Validate()`, `WaveRunner` (schedule, outcome once via `BattleEnded`, loss first), `PlaceholderWave` with a quiet gap, `TestEnemySpawner` removed | commit "M2-1: waves and outcome" |
 | M2-2 | `GameFlowController` phase states, `BattleOutcome` (wave cleared + base depleted, once, loss wins ties), `RunDefinition`/`PlaceholderRun`, `RunState`, bag lock/clear, `GameSceneBootstrap` as the single root, placeholder `GameFlowView`, full-wave win/loss PlayMode tests | commit "M2-2: game flow and battle outcome" |
+| M2-3 | `CameraDirector` (prep/battle poses, production and wave start after arrival), world-space preparation canvas (Battle button + container), 5×7 bag with centred 3×3 start and dark locked cells, layout as Inspector values checked by `GameSceneLayoutTests`, weapon hand scale ×1.8 | `c9ed29c` |
